@@ -1,0 +1,18 @@
+# Dependencies & Build Outputs
+node_modules/
+dist/
+*.tsbuildinfo
+
+# Environment & Editor Files
+.env
+.env.*
+*.local
+.DS_Store
+
+# Unprocessed Reference Screenshots & Raw Media Drop Folders
+/magnet heart necklace/
+/prodct showcase/
+/products/
+/tulip bracelet/
+/*.png
+/*.webp
