@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Check, ChevronUp, Mail, Phone } from 'lucide-react';
+import { Check, ChevronUp, Mail } from 'lucide-react';
 import { useStore } from '../context/StoreContext';
 import { BrandMark } from './BrandMark';
 import { PaymentMethodLogos } from './PaymentMethodLogos';
@@ -60,7 +60,7 @@ export const Footer: React.FC = () => {
             <div className="mt-6 flex items-center gap-2.5">
               {/* Facebook */}
               <a
-                href="https://facebook.com"
+                href="https://www.facebook.com/profile.php?id=61597901882519"
                 target="_blank"
                 rel="noreferrer"
                 aria-label="AZVERIA on Facebook"
@@ -72,7 +72,7 @@ export const Footer: React.FC = () => {
               </a>
               {/* Instagram */}
               <a
-                href="https://instagram.com"
+                href="https://www.instagram.com/azveria_jewellery/"
                 target="_blank"
                 rel="noreferrer"
                 aria-label="AZVERIA on Instagram"
@@ -86,7 +86,7 @@ export const Footer: React.FC = () => {
               </a>
               {/* Pinterest */}
               <a
-                href="https://pinterest.com"
+                href="https://pin.it/2SMZn4t6v"
                 target="_blank"
                 rel="noreferrer"
                 aria-label="AZVERIA on Pinterest"
@@ -98,7 +98,7 @@ export const Footer: React.FC = () => {
               </a>
               {/* TikTok */}
               <a
-                href="https://tiktok.com"
+                href="https://www.tiktok.com/@azveria54"
                 target="_blank"
                 rel="noreferrer"
                 aria-label="AZVERIA on TikTok"
@@ -172,18 +172,11 @@ export const Footer: React.FC = () => {
             </h3>
             <div className="space-y-3 text-[13px] text-[#77736D]">
               <a
-                href="tel:+442079460192"
-                className="flex items-center gap-2.5 hover:text-[#171717] transition-colors"
-              >
-                <Phone className="w-4 h-4 text-[#C5A46D] shrink-0" aria-hidden="true" />
-                <span>+44 20 7946 0192</span>
-              </a>
-              <a
-                href="mailto:concierge@azveria.com"
+                href="mailto:azveria9@gmail.com"
                 className="flex items-center gap-2.5 hover:text-[#171717] transition-colors"
               >
                 <Mail className="w-4 h-4 text-[#C5A46D] shrink-0" aria-hidden="true" />
-                <span>concierge@azveria.com</span>
+                <span>azveria9@gmail.com</span>
               </a>
             </div>
           </div>

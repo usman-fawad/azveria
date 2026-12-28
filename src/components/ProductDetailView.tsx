@@ -28,7 +28,6 @@ export const ProductDetailView: React.FC = () => {
 
   const product = PRODUCTS.find((p) => p.slug === activeProductSlug);
 
-  const [selectedSize, setSelectedSize] = useState<string>('');
   const [selectedColor, setSelectedColor] = useState<string | undefined>(undefined);
   const [activeMedia, setActiveMedia] = useState<{ type: 'image' | 'video'; src: string }>({
     type: 'image',
@@ -46,7 +45,6 @@ export const ProductDetailView: React.FC = () => {
 
   useEffect(() => {
     if (product) {
-      setSelectedSize(product.availableSizes[0]);
       setSelectedColor(product.availableColors?.[0]?.name);
       setActiveMedia({ type: 'image', src: product.image });
       needsSoundTapRef.current = false;
@@ -344,29 +342,6 @@ export const ProductDetailView: React.FC = () => {
               </div>
             )}
 
-            {/* Size Selector */}
-            <div className="mt-6">
-              <p className="text-[12px] font-semibold uppercase tracking-wider text-[#171717] mb-2.5">
-                Size / Length
-              </p>
-              <div className="flex flex-wrap gap-2">
-                {product.availableSizes.map((size) => (
-                  <button
-                    key={size}
-                    type="button"
-                    onClick={() => setSelectedSize(size)}
-                    className={`px-4 py-2 text-[13px] rounded-[4px] border transition-colors cursor-pointer ${
-                      selectedSize === size
-                        ? 'border-[#171717] bg-[#171717] text-white'
-                        : 'border-[#EAE5DC] bg-[#FAF8F3] text-[#171717] hover:border-[#C5A46D]'
-                    }`}
-                  >
-                    {size}
-                  </button>
-                ))}
-              </div>
-            </div>
-
             {/* Stock / Highlight Notice */}
             <StockStatusPill product={product} />
 
@@ -378,7 +353,6 @@ export const ProductDetailView: React.FC = () => {
                 onClick={() => {
                   if (product.inStock === false) return;
                   addToCart(product, {
-                    size: selectedSize,
                     color: selectedColor,
                     image: activeColorObj?.image ?? product.image,
                   });

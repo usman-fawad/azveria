@@ -224,10 +224,11 @@ export const CartDrawer: React.FC = () => {
                         </button>
                       </div>
 
-                      <p className="text-[11.5px] text-[#77736D] mt-0.5">
-                        {item.selectedColor ? `${item.selectedColor} · ` : ''}
-                        {item.selectedFinish} · {item.selectedSize}
-                      </p>
+                      {item.selectedColor && (
+                        <p className="text-[11.5px] text-[#77736D] mt-0.5">
+                          {item.selectedColor}
+                        </p>
+                      )}
 
                       <div className="mt-2.5 flex items-center justify-between">
                         <div className="inline-flex items-center border border-[#EAE5DC] rounded-[4px] bg-[#FAF8F3]">

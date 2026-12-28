@@ -4,8 +4,8 @@ interface AnnouncementBarProps {
   onExploreSale: () => void;
 }
 
-const DEADLINE_STORAGE_KEY = 'azveria_sale_deadline_v1';
-const INITIAL_DURATION_MS = (15 * 3600 + 29 * 60 + 34) * 1000;
+const DEADLINE_STORAGE_KEY = 'azveria_sale_deadline_v2';
+const INITIAL_DURATION_MS = (3 * 3600 + 29 * 60 + 34) * 1000;
 
 function getOrCreateDeadline(): number {
   try {

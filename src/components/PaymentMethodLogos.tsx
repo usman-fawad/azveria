@@ -1,4 +1,4 @@
-import React, { useId } from 'react';
+import React from 'react';
 
 interface PaymentMethodLogosProps {
   compact?: boolean;
@@ -7,7 +7,6 @@ interface PaymentMethodLogosProps {
 export const PaymentMethodLogos: React.FC<PaymentMethodLogosProps> = ({
   compact = false,
 }) => {
-  const clipId = useId();
   const heightClass = compact ? 'h-6' : 'h-[26px] sm:h-7';
   const cellClass = compact
     ? 'px-2 py-1 flex items-center justify-center shrink-0'
@@ -16,52 +15,59 @@ export const PaymentMethodLogos: React.FC<PaymentMethodLogosProps> = ({
   return (
     <div
       className="inline-flex items-center bg-[#F4F1EA] border border-[#E3DDD2] rounded-[4px] divide-x divide-[#DFD9CE] max-w-full overflow-x-auto no-scrollbar"
-      aria-label="Accepted payment methods: Easypaisa, JazzCash, Visa, Mastercard, PayPak, UnionPay"
+      aria-label="Accepted payment methods: Easypaisa, JazzCash, Visa, Mastercard, PayPak"
     >
       {/* Easypaisa */}
       <div className={cellClass} title="Easypaisa">
-        <svg viewBox="0 0 32 32" className={`${heightClass} w-auto`} aria-hidden="true">
+        <svg viewBox="0 0 36 36" className={`${heightClass} w-auto`} aria-hidden="true">
           <path
-            d="M27.2 14.5c0-6-4.7-10.4-11.2-10.4C9.2 4.1 4.2 8.9 4.2 15.6c0 2.2.6 4.2 1.6 5.8l5.7-2.3c-.3-.7-.5-1.4-.5-2.2h15.9c.2-.8.3-1.6.3-2.4zm-15.4-1.3c.7-2.5 2.4-4 4.6-4s4 1.5 4.5 4h-9.1z"
-            fill="#262930"
+            d="M19.5 4.2c-8.2 0-14 5.2-15.2 12.1 4.2 3.8 9.2 5.4 14.3 5.4 7.7 0 12.7-4.1 12.7-9.3 0-5-5-8.2-11.8-8.2zm-1.1 11.4c-3 0-5.4-.9-7.1-2.5 1.3-2.5 3.9-4.1 7.2-4.1 3.7 0 6.2 1.6 6.2 3.6 0 1.8-2.6 3-6.3 3z"
+            fill="#2D2B36"
           />
           <path
-            d="M7.3 22.7c2.6 3.5 6.9 5.2 11.6 4 3.3-.9 6.2-3 7.7-5.8l-4.8-2.5c-1.1 1.8-2.9 3.2-5.1 3.8-2.8.8-5.8-.2-7.4-2.2l-2 2.7z"
-            fill="#0CB14B"
+            d="M3.6 18.8c0 7.1 6.7 13 15.2 13 5.5 0 10.6-2.8 13.5-7.4l-5.1-2.9c-1.8 2.6-4.9 4.2-8.4 4.2-5.9 0-10.9-3.2-14.2-8.5-.6.6-1 1.1-1 1.6z"
+            fill="#11AE4B"
           />
         </svg>
       </div>
 
       {/* JazzCash */}
       <div className={cellClass} title="JazzCash">
-        <svg viewBox="0 0 34 30" className={`${heightClass} w-auto`} aria-hidden="true">
+        <svg viewBox="0 0 38 32" className={`${heightClass} w-auto`} aria-hidden="true">
           <path
-            d="M10.4 4.4c1.9 0 3.8 3 3.8 9.6 0 6.7-3.6 11-9.8 11-.8 0-1.1-.8-.3-1.4 3.7-2.6 4.8-6.6 4.8-12.1 0-3.7-.6-7.1 1.5-7.1z"
-            fill="#F9B800"
+            d="M32.4 7.3c.6.4.4 1-.2 1.2-4.6 1.8-6.6 4.7-6.6 8s2 6.2 6.6 8c.6.2.8.8.2 1.2-2.7 2.2-6.1 3.3-9.8 3.3-6.6 0-11.8-4.7-11.8-12.5S16 4 22.6 4c3.7 0 7.1 1.1 9.8 3.3z"
+            fill="#E31E24"
           />
           <path
-            d="M28.6 5.4c-6.8-1.5-12.6 3.2-12.6 9.6s5.8 11.1 12.6 9.6c-4.8-1.6-7.5-5.3-7.5-9.6s2.7-8 7.5-9.6z"
-            fill="#E30613"
+            d="M11 4.2c1.1-.4 2.1.2 3.2 1.2 4.3 3.4 6.7 7.1 6.7 11.4 0 5.9-4.5 11.5-15.4 11.8-1.4 0-2.6-.7-2.7-1.7-.1-1 .9-1.6 2-2.2 3.7-2 5.2-4.8 5.2-9.5V6.8c0-1.3.2-2.2 1-2.6z"
+            fill="#F5BA00"
           />
         </svg>
       </div>
 
       {/* VISA */}
       <div className={cellClass} title="VISA">
-        <svg viewBox="0 0 54 24" className={`${heightClass} w-auto`} aria-hidden="true">
-          <path d="M3.5 6.2h5.2l1.8 1.4-3-.2-4-1.2z" fill="#1A1F71" />
+        <svg viewBox="0 0 68 24" className={`${heightClass} w-auto`} aria-hidden="true">
+          <path
+            d="M7.2 6.4L12.6 20h3.6L22.6 4h-4l-4.1 10.8L10.3 5.2c-.3-.7-.8-1.2-1.8-1.2H2.2l-.1.6c1.5.3 3.2.9 4.2 1.4.6.3.8.5.9.8z"
+            fill="#0E4595"
+          />
+          <path
+            d="M2.2 4h6.3c1 0 1.5.5 1.8 1.2l2.1 6.4c-1.5-2.7-4.5-6-10.2-7z"
+            fill="#F7A600"
+          />
           <text
-            x="29"
-            y="18"
+            x="45.5"
+            y="19.5"
             textAnchor="middle"
-            fill="#1A1F71"
+            fill="#0E4595"
             fontFamily="Arial, Helvetica, sans-serif"
-            fontSize="16.5"
+            fontSize="20.5"
             fontWeight="800"
             fontStyle="italic"
-            letterSpacing="-0.4"
+            letterSpacing="-0.5"
           >
-            VISA
+            ISA
           </text>
         </svg>
       </div>
@@ -91,68 +97,37 @@ export const PaymentMethodLogos: React.FC<PaymentMethodLogosProps> = ({
 
       {/* PayPak */}
       <div className={cellClass} title="PayPak">
-        <svg viewBox="0 0 76 26" className={`${heightClass} w-auto`} aria-hidden="true">
-          <g
-            transform="rotate(20 14 13)"
+        <svg viewBox="0 0 66 36" className={`${heightClass} w-auto`} aria-hidden="true">
+          {/* Dark Green upper-right loop */}
+          <path
+            d="M36.5 6.8a5.2 5.2 0 1 0 5.2 5.2V3.8"
             fill="none"
-            stroke="#00796B"
-            strokeWidth="2.3"
+            stroke="#10552C"
+            strokeWidth="3.1"
             strokeLinecap="round"
-          >
-            <circle cx="11" cy="12" r="4.6" />
-            <path d="M6.4 12v10.5" />
-            <circle cx="18" cy="10" r="4.6" />
-            <path d="M13.4 10v10.5" />
-          </g>
+            strokeLinejoin="round"
+          />
+          {/* Teal lower-left loop */}
+          <path
+            d="M29.8 18.2a5.2 5.2 0 1 0-5.2-5.2v8.2"
+            fill="none"
+            stroke="#00767F"
+            strokeWidth="3.1"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+          />
+          {/* Two-tone stacked paypak text */}
           <text
-            x="27.5"
-            y="16.8"
-            fill="#00796B"
-            fontFamily="Arial, Helvetica, sans-serif"
-            fontSize="12"
-            fontWeight="600"
-            letterSpacing="-0.2"
-          >
-            paypak
-          </text>
-        </svg>
-      </div>
-
-      {/* UnionPay */}
-      <div className={cellClass} title="UnionPay">
-        <svg viewBox="0 0 54 28" className={`${heightClass} w-auto`} aria-hidden="true">
-          <defs>
-            <clipPath id={clipId}>
-              <path d="M8.5 2h40.5a2.8 2.8 0 0 1 2.7 3.5l-4 17.6A3 3 0 0 1 44.8 25.5H4.3a2.8 2.8 0 0 1-2.7-3.5l4-17.6A3 3 0 0 1 8.5 2z" />
-            </clipPath>
-          </defs>
-          <g clipPath={`url(#${clipId})`}>
-            <rect x="0" y="0" width="19" height="28" fill="#E21836" />
-            <rect x="18" y="0" width="17" height="28" fill="#00447C" />
-            <rect x="34" y="0" width="22" height="28" fill="#007B84" />
-          </g>
-          <text
-            x="27"
-            y="15.2"
+            x="33"
+            y="32.5"
             textAnchor="middle"
-            fill="#FFFFFF"
             fontFamily="Arial, Helvetica, sans-serif"
-            fontSize="9"
+            fontSize="12.5"
             fontWeight="700"
-            fontStyle="italic"
+            letterSpacing="0.2"
           >
-            UnionPay
-          </text>
-          <text
-            x="27"
-            y="22.2"
-            textAnchor="middle"
-            fill="#FFFFFF"
-            fontFamily="Arial, Helvetica, sans-serif"
-            fontSize="5.4"
-            fontWeight="600"
-          >
-            银联
+            <tspan fill="#00767F">pay</tspan>
+            <tspan fill="#10552C">pak</tspan>
           </text>
         </svg>
       </div>

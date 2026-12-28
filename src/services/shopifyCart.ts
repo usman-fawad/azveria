@@ -72,9 +72,7 @@ export function buildShopifyCheckoutPayload(
       merchandiseId: item.shopifyVariantId,
       quantity: item.quantity,
       attributes: [
-        { key: 'Finish', value: item.selectedFinish },
-        { key: 'Size', value: item.selectedSize },
-        ...(item.selectedColor ? [{ key: 'Gemstone Shade', value: item.selectedColor }] : []),
+        ...(item.selectedColor ? [{ key: 'Color', value: item.selectedColor }] : []),
       ],
     })),
     note: 'AZVERIA Jewellery order with complimentary expedited shipping.',

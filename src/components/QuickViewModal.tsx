@@ -14,13 +14,11 @@ export const QuickViewModal: React.FC = () => {
     openProductPage,
   } = useStore();
 
-  const [selectedSize, setSelectedSize] = useState<string>('');
   const [selectedColor, setSelectedColor] = useState<string | undefined>(undefined);
   const [previewImage, setPreviewImage] = useState<string>('');
 
   useEffect(() => {
     if (quickViewProduct) {
-      setSelectedSize(quickViewProduct.availableSizes[0]);
       setSelectedColor(quickViewProduct.availableColors?.[0]?.name);
       setPreviewImage(quickViewProduct.image);
     }
@@ -142,29 +140,6 @@ export const QuickViewModal: React.FC = () => {
                 </div>
               </div>
             )}
-
-            {/* Size Selector */}
-            <div className="mt-5">
-              <p className="text-[11.5px] font-semibold uppercase tracking-wider text-[#171717] mb-2">
-                Size / Length
-              </p>
-              <div className="flex flex-wrap gap-2">
-                {quickViewProduct.availableSizes.map((size) => (
-                  <button
-                    key={size}
-                    type="button"
-                    onClick={() => setSelectedSize(size)}
-                    className={`px-3 py-1.5 text-xs rounded-[4px] border transition-colors cursor-pointer ${
-                      selectedSize === size
-                        ? 'border-[#171717] bg-[#171717] text-white'
-                        : 'border-[#EAE5DC] bg-[#FAF8F3] text-[#171717] hover:border-[#C5A46D]'
-                    }`}
-                  >
-                    {size}
-                  </button>
-                ))}
-              </div>
-            </div>
           </div>
 
           <div className="mt-5 space-y-2.5">
@@ -177,7 +152,6 @@ export const QuickViewModal: React.FC = () => {
                 onClick={() => {
                   if (quickViewProduct.inStock === false) return;
                   addToCart(quickViewProduct, {
-                    size: selectedSize,
                     color: selectedColor,
                     image: previewImage || quickViewProduct.image,
                   });
