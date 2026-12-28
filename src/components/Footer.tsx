@@ -228,7 +228,7 @@ export const Footer: React.FC = () => {
         {/* Bottom Copyright, Payment Methods, Back-to-top */}
         <div className="mt-12 pt-6 border-t border-[#EAE5DC] flex flex-col md:flex-row items-center justify-between gap-4">
           <p className="text-[12px] text-[#77736D]">
-            &copy; 2026 AZVERIA Jewellery. All Rights Reserved.
+            &copy; 2026 AZVERIA. All Rights Reserved.
           </p>
 
           <PaymentMethodLogos />

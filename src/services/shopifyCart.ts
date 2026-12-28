@@ -75,6 +75,6 @@ export function buildShopifyCheckoutPayload(
         ...(item.selectedColor ? [{ key: 'Color', value: item.selectedColor }] : []),
       ],
     })),
-    note: 'AZVERIA Jewellery order with complimentary expedited shipping.',
+    note: 'AZVERIA order with complimentary expedited shipping.',
   };
 }
