@@ -124,6 +124,7 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
           if (!matched || matched.inStock === false) return null;
           return {
             ...item,
+            shopifyVariantId: matched.shopifyVariantId,
             name: matched.name,
             unitPrice: matched.price,
             originalPrice: matched.originalPrice,

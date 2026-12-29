@@ -1,21 +1,5 @@
 import type { CartItem, CartPricingSummary } from '../types/store';
 
-export interface ShopifyConfig {
-  storeDomain: string;
-  storefrontAccessToken: string;
-  apiVersion: string;
-  isLiveConfigured: boolean;
-}
-
-const env = (import.meta as ImportMeta & { env?: Record<string, string | undefined> }).env ?? {};
-
-export const SHOPIFY_CONFIG: ShopifyConfig = {
-  storeDomain: env.VITE_SHOPIFY_STORE_DOMAIN || '',
-  storefrontAccessToken: env.VITE_SHOPIFY_STOREFRONT_TOKEN || '',
-  apiVersion: '2025-01',
-  isLiveConfigured: Boolean(env.VITE_SHOPIFY_STORE_DOMAIN && env.VITE_SHOPIFY_STOREFRONT_TOKEN),
-};
-
 export interface ShopifyCartCreatePayload {
   lines: Array<{
     merchandiseId: string;
@@ -23,6 +7,12 @@ export interface ShopifyCartCreatePayload {
     attributes: Array<{ key: string; value: string }>;
   }>;
   note: string;
+}
+
+export interface ShopifyCheckoutResponse {
+  cartId: string;
+  checkoutUrl: string;
+  totalQuantity: number;
 }
 
 /**
@@ -62,7 +52,7 @@ export function formatPrice(amount: number): string {
 
 /**
  * Prepares a typed Shopify Storefront API `cartCreate` mutation payload
- * ready to be posted to a live Shopify Storefront GraphQL endpoint once configured.
+ * sent to our server-side `/api/shopify-checkout` endpoint.
  */
 export function buildShopifyCheckoutPayload(
   items: CartItem[]
@@ -76,5 +66,43 @@ export function buildShopifyCheckoutPayload(
       ],
     })),
     note: 'AZVERIA order with complimentary expedited shipping.',
+  };
+}
+
+/**
+ * Calls the server-side Shopify checkout endpoint and returns the live checkout URL.
+ */
+export async function createShopifyCheckout(
+  items: CartItem[]
+): Promise<ShopifyCheckoutResponse> {
+  const payload = buildShopifyCheckoutPayload(items);
+  const res = await fetch('/api/shopify-checkout', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload),
+  });
+
+  let data: {
+    error?: string;
+    cartId?: string;
+    checkoutUrl?: string;
+    totalQuantity?: number;
+  } = {};
+  try {
+    data = (await res.json()) as typeof data;
+  } catch {
+    throw new Error('Unexpected response from checkout service.');
+  }
+
+  if (!res.ok || !data.checkoutUrl) {
+    throw new Error(
+      data.error || 'Unable to start Shopify checkout right now. Please try again.'
+    );
+  }
+
+  return {
+    cartId: data.cartId ?? '',
+    checkoutUrl: data.checkoutUrl,
+    totalQuantity: data.totalQuantity ?? items.reduce((sum, item) => sum + item.quantity, 0),
   };
 }

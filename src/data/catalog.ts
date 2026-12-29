@@ -11,7 +11,7 @@ export const PRODUCTS: Product[] = [
   {
     id: 'azv-tulip-bracelet',
     slug: 'tulip-gemstone-vine-bracelet',
-    shopifyVariantId: 'gid://shopify/ProductVariant/441001001',
+    shopifyVariantId: 'gid://shopify/ProductVariant/51755669094497',
     name: 'Tulip Bracelet',
     category: 'Bracelet',
     price: 850,
@@ -99,7 +99,7 @@ export const PRODUCTS: Product[] = [
   {
     id: 'azv-pearl-linear-drops',
     slug: 'pearl-linear-drop-earrings',
-    shopifyVariantId: 'gid://shopify/ProductVariant/441001003',
+    shopifyVariantId: 'gid://shopify/ProductVariant/51770063454305',
     name: 'Pearl Linear Drop Earrings',
     category: 'Earrings',
     price: 390,
@@ -161,7 +161,7 @@ export const PRODUCTS: Product[] = [
   {
     id: 'azv-gold-heart-necklace',
     slug: 'sculpted-gold-heart-necklace',
-    shopifyVariantId: 'gid://shopify/ProductVariant/441001007',
+    shopifyVariantId: 'gid://shopify/ProductVariant/51770063290465',
     name: 'Sculpted Gold Heart Necklace',
     category: 'Necklace',
     price: 635,
