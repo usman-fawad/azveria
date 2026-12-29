@@ -350,6 +350,21 @@ function transformShopifyProduct(
   };
 }
 
+function extractApiErrorMessage(data: unknown, fallback: string): string {
+  if (!data || typeof data !== 'object') return fallback;
+  const err = (data as { error?: unknown; message?: unknown }).error;
+  if (typeof err === 'string' && err.trim()) return err;
+  if (err && typeof err === 'object') {
+    const nested = (err as { message?: unknown; code?: unknown }).message;
+    if (typeof nested === 'string' && nested.trim()) return nested;
+    const code = (err as { code?: unknown }).code;
+    if (typeof code === 'string' && code.trim()) return `${fallback} (${code})`;
+  }
+  const msg = (data as { message?: unknown }).message;
+  if (typeof msg === 'string' && msg.trim()) return msg;
+  return fallback;
+}
+
 /**
  * Fetches live Shopify products & collections via server-side /api/shopify.
  */
@@ -363,9 +378,15 @@ export async function fetchShopifyCatalog(): Promise<{
     headers: { Accept: 'application/json' },
   });
 
-  const data = (await res.json()) as RawCatalogResponse;
+  let data: RawCatalogResponse = {};
+  try {
+    data = (await res.json()) as RawCatalogResponse;
+  } catch {
+    throw new Error('Unable to load products from Shopify right now.');
+  }
+
   if (!res.ok) {
-    throw new Error(data.error || 'Unable to load products from Shopify.');
+    throw new Error(extractApiErrorMessage(data, 'Unable to load products from Shopify.'));
   }
 
   const currencyCode = data.shop?.paymentSettings?.currencyCode || 'PKR';
@@ -403,7 +424,7 @@ async function postShopifyAction(
   }
 
   if (!res.ok) {
-    throw new Error(data.error || 'Shopify cart request failed.');
+    throw new Error(extractApiErrorMessage(data, 'Shopify cart request failed.'));
   }
 
   return { cart: data.cart ?? null };
