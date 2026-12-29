@@ -1,13 +1,7 @@
 import React, { useEffect, useState } from 'react';
-import { Heart, Loader2, Play, ShoppingBag, Star, X } from 'lucide-react';
+import { Heart, Play, ShoppingBag, Star, X } from 'lucide-react';
 import { useStore } from '../context/StoreContext';
-import {
-  formatPrice,
-  getColorHexForValue,
-  getInitialSelectedOptions,
-  isColorOptionName,
-  resolveSelectedVariant,
-} from '../services/shopifyCart';
+import { formatPrice } from '../services/cartService';
 import { StockStatusPill } from './StockStatusPill';
 
 export const QuickViewModal: React.FC = () => {
@@ -15,52 +9,24 @@ export const QuickViewModal: React.FC = () => {
     quickViewProduct,
     closeQuickView,
     addToCart,
-    isCartMutating,
-    mutatingLineId,
     toggleWishlist,
     isWishlisted,
     openProductPage,
   } = useStore();
 
-  const [selectedOptions, setSelectedOptions] = useState<Record<string, string>>({});
+  const [selectedColor, setSelectedColor] = useState<string | undefined>(undefined);
   const [previewImage, setPreviewImage] = useState<string>('');
 
   useEffect(() => {
     if (quickViewProduct) {
-      const initialOpts = getInitialSelectedOptions(quickViewProduct);
-      setSelectedOptions(initialOpts);
-      const initialVariant = resolveSelectedVariant(quickViewProduct, initialOpts);
-      setPreviewImage(initialVariant?.image || quickViewProduct.image);
+      setSelectedColor(quickViewProduct.availableColors?.[0]?.name);
+      setPreviewImage(quickViewProduct.image);
     }
   }, [quickViewProduct]);
 
   if (!quickViewProduct) return null;
 
-  const activeVariant = resolveSelectedVariant(quickViewProduct, selectedOptions);
-  const displayPrice = activeVariant?.price ?? quickViewProduct.price;
-  const displayOriginalPrice = activeVariant?.originalPrice ?? quickViewProduct.originalPrice;
-  const displayDiscount = activeVariant?.discountPercent ?? quickViewProduct.discountPercent;
-  const displayCurrency = activeVariant?.currencyCode ?? quickViewProduct.currencyCode ?? 'PKR';
-  const isAvailable = activeVariant
-    ? activeVariant.availableForSale
-    : quickViewProduct.inStock !== false;
-  const hasCompareAt = displayDiscount > 0 && displayOriginalPrice > displayPrice;
-  const isAdding = isCartMutating && mutatingLineId === quickViewProduct.id;
-
   const saved = isWishlisted(quickViewProduct.id);
-  const selectedColorEntry = Object.entries(selectedOptions).find(([name]) =>
-    isColorOptionName(name)
-  );
-  const selectedColorValue = selectedColorEntry?.[1];
-
-  const handleOptionSelect = (optionName: string, value: string) => {
-    const nextOptions = { ...selectedOptions, [optionName]: value };
-    setSelectedOptions(nextOptions);
-    const matchedVariant = resolveSelectedVariant(quickViewProduct, nextOptions);
-    if (matchedVariant?.image) {
-      setPreviewImage(matchedVariant.image);
-    }
-  };
 
   return (
     <div
@@ -112,127 +78,93 @@ export const QuickViewModal: React.FC = () => {
               {quickViewProduct.name}
             </h2>
 
-            {typeof quickViewProduct.rating === 'number' &&
-              typeof quickViewProduct.reviewCount === 'number' && (
-                <div className="mt-2 flex items-center gap-2">
-                  <div className="flex items-center gap-0.5">
-                    {Array.from({ length: 5 }).map((_, idx) => (
-                      <Star key={idx} className="w-3.5 h-3.5 fill-[#D4A359] text-[#D4A359]" />
-                    ))}
-                  </div>
-                  <span className="text-xs text-[#77736D]">
-                    {quickViewProduct.rating} ({quickViewProduct.reviewCount} reviews)
-                  </span>
-                </div>
-              )}
-
-            <div className="mt-4 flex items-center gap-2.5">
-              {hasCompareAt && (
-                <span className="text-sm text-[#9E9991] line-through">
-                  {formatPrice(displayOriginalPrice, displayCurrency)}
-                </span>
-              )}
-              <span className="text-xl font-bold text-[#171717]">
-                {formatPrice(displayPrice, displayCurrency)}
+            <div className="mt-2 flex items-center gap-2">
+              <div className="flex items-center gap-0.5">
+                {Array.from({ length: 5 }).map((_, idx) => (
+                  <Star key={idx} className="w-3.5 h-3.5 fill-[#D4A359] text-[#D4A359]" />
+                ))}
+              </div>
+              <span className="text-xs text-[#77736D]">
+                {quickViewProduct.rating} ({quickViewProduct.reviewCount} reviews)
               </span>
-              {hasCompareAt && (
-                <span className="bg-[#FDECEC] text-[#C93B3B] text-xs font-semibold px-2 py-0.5 rounded">
-                  Sale {displayDiscount}% Off
-                </span>
-              )}
             </div>
 
-            {quickViewProduct.shortDescription && (
-              <p className="mt-4 text-[13px] text-[#57534E] leading-relaxed">
-                {quickViewProduct.shortDescription}
-              </p>
-            )}
+            <div className="mt-4 flex items-center gap-2.5">
+              <span className="text-sm text-[#9E9991] line-through">
+                {formatPrice(quickViewProduct.originalPrice)}
+              </span>
+              <span className="text-xl font-bold text-[#171717]">
+                {formatPrice(quickViewProduct.price)}
+              </span>
+              <span className="bg-[#FDECEC] text-[#C93B3B] text-xs font-semibold px-2 py-0.5 rounded">
+                Sale {quickViewProduct.discountPercent}% Off
+              </span>
+            </div>
 
-            {/* Dynamic Shopify Variant Option Selectors */}
-            {quickViewProduct.options && quickViewProduct.options.length > 0 && (
-              <div className="mt-5 space-y-3.5">
-                {quickViewProduct.options.map((opt) => {
-                  const isColor = isColorOptionName(opt.name);
-                  const currentValue = selectedOptions[opt.name] ?? opt.values[0];
+            <p className="mt-4 text-[13px] text-[#57534E] leading-relaxed">
+              {quickViewProduct.shortDescription}
+            </p>
 
-                  return (
-                    <div key={opt.id || opt.name}>
-                      <p className="text-[11.5px] font-semibold uppercase tracking-wider text-[#171717] mb-2">
-                        {opt.name}:{' '}
-                        <span className="font-normal text-[#77736D]">{currentValue}</span>
-                      </p>
-                      <div className="flex flex-wrap gap-1.5">
-                        {opt.values.map((val) => {
-                          const active = currentValue === val;
-                          const colorHex = isColor ? getColorHexForValue(val) : undefined;
-                          return (
-                            <button
-                              key={val}
-                              type="button"
-                              onClick={() => handleOptionSelect(opt.name, val)}
-                              className={`inline-flex items-center gap-1.5 px-2.5 py-1 text-xs border transition-colors cursor-pointer ${
-                                isColor ? 'rounded-full' : 'rounded-[4px]'
-                              } ${
-                                active
-                                  ? 'border-[#171717] bg-[#171717] text-white'
-                                  : 'border-[#EAE5DC] bg-[#FAF8F3] text-[#171717] hover:border-[#C5A46D]'
-                              }`}
-                            >
-                              {colorHex && (
-                                <span
-                                  className="w-3 h-3 rounded-full border border-black/15"
-                                  style={{ background: colorHex }}
-                                />
-                              )}
-                              <span>{val}</span>
-                            </button>
-                          );
-                        })}
-                      </div>
-                    </div>
-                  );
-                })}
+            {/* Optional Colour Swatches */}
+            {quickViewProduct.availableColors && quickViewProduct.availableColors.length > 0 && (
+              <div className="mt-5">
+                <p className="text-[11.5px] font-semibold uppercase tracking-wider text-[#171717] mb-2">
+                  {quickViewProduct.category === 'Rings' ? 'Ring Finish' : 'Gemstone Shade'}:{' '}
+                  <span className="font-normal text-[#77736D]">{selectedColor}</span>
+                </p>
+                <div className="flex flex-wrap gap-1.5">
+                  {quickViewProduct.availableColors.map((col) => {
+                    const active = selectedColor === col.name;
+                    return (
+                      <button
+                        key={col.name}
+                        type="button"
+                        onClick={() => {
+                          setSelectedColor(col.name);
+                          setPreviewImage(col.image);
+                        }}
+                        className={`inline-flex items-center gap-1.5 px-2.5 py-1 text-xs rounded-full border transition-colors cursor-pointer ${
+                          active
+                            ? 'border-[#171717] bg-[#171717] text-white'
+                            : 'border-[#EAE5DC] bg-[#FAF8F3] text-[#171717] hover:border-[#C5A46D]'
+                        }`}
+                      >
+                        <span
+                          className="w-3 h-3 rounded-full border border-black/15"
+                          style={{ background: col.hex }}
+                        />
+                        <span>{col.name}</span>
+                      </button>
+                    );
+                  })}
+                </div>
               </div>
             )}
           </div>
 
           <div className="mt-5 space-y-2.5">
-            <StockStatusPill
-              product={{
-                inStock: isAvailable,
-                stockNotice: quickViewProduct.stockNotice,
-              }}
-              compact
-            />
+            <StockStatusPill product={quickViewProduct} compact />
 
             <div className="flex gap-2.5">
               <button
                 type="button"
-                disabled={!isAvailable || isAdding}
-                onClick={async () => {
-                  if (!isAvailable || isAdding) return;
-                  const added = await addToCart(quickViewProduct, {
-                    variantId: activeVariant?.id,
-                    color: selectedColorValue,
+                disabled={quickViewProduct.inStock === false}
+                onClick={() => {
+                  if (quickViewProduct.inStock === false) return;
+                  addToCart(quickViewProduct, {
+                    color: selectedColor,
                     image: previewImage || quickViewProduct.image,
                   });
-                  if (added) closeQuickView();
+                  closeQuickView();
                 }}
                 className={`flex-1 h-11 text-[13px] font-medium rounded-[4px] flex items-center justify-center gap-2 transition-colors ${
-                  !isAvailable
+                  quickViewProduct.inStock === false
                     ? 'bg-[#EDE9E0] text-[#77736D] border border-[#DDD6C8] cursor-not-allowed'
-                    : isAdding
-                      ? 'bg-[#2C2A27] text-white opacity-85 cursor-wait'
-                      : 'bg-[#171717] hover:bg-[#2C2A27] text-white cursor-pointer'
+                    : 'bg-[#171717] hover:bg-[#2C2A27] text-white cursor-pointer'
                 }`}
               >
-                {!isAvailable ? (
+                {quickViewProduct.inStock === false ? (
                   <span>Out of Stock</span>
-                ) : isAdding ? (
-                  <>
-                    <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                    <span>Adding...</span>
-                  </>
                 ) : (
                   <>
                     <ShoppingBag className="w-4 h-4" />
@@ -258,9 +190,9 @@ export const QuickViewModal: React.FC = () => {
               <button
                 type="button"
                 onClick={() => openProductPage(quickViewProduct.slug)}
-                className="text-[#171717] font-medium underline underline-offset-4 hover:text-[#C5A46D] cursor-pointer"
+                className="font-semibold text-[#171717] underline underline-offset-4 hover:text-[#C5A46D] cursor-pointer"
               >
-                View Full Details &rarr;
+                View Full Details
               </button>
             </div>
           </div>

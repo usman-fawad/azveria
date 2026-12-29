@@ -1,5 +1,5 @@
 import React from 'react';
-import { useStore } from '../context/StoreContext';
+import { PRODUCTS } from '../data/catalog';
 import { ProductCard } from './ProductCard';
 
 interface CelineCollectionSectionProps {
@@ -9,17 +9,10 @@ interface CelineCollectionSectionProps {
 export const CelineCollectionSection: React.FC<CelineCollectionSectionProps> = ({
   onViewCollectionPage,
 }) => {
-  const { products, isCatalogLoading, catalogError, reloadCatalog } = useStore();
-
-  const signatureTagged = products.filter((p) =>
-    p.collectionHandles?.some((h) => h.includes('signature') || h.includes('celine'))
-  );
-  const displayedProducts = signatureTagged.length > 0 ? signatureTagged : products;
-
   const gridClasses =
-    displayedProducts.length === 1
+    PRODUCTS.length === 1
       ? 'mt-8 sm:mt-10 max-w-[320px] mx-auto animate-fade-in'
-      : displayedProducts.length === 2
+      : PRODUCTS.length === 2
         ? 'mt-8 sm:mt-10 max-w-[660px] mx-auto grid grid-cols-2 gap-3.5 sm:gap-5 lg:gap-6 animate-fade-in'
         : 'mt-8 sm:mt-10 grid grid-cols-2 lg:grid-cols-4 gap-3.5 sm:gap-5 lg:gap-6 animate-fade-in';
 
@@ -43,46 +36,12 @@ export const CelineCollectionSection: React.FC<CelineCollectionSectionProps> = (
           </p>
         </div>
 
-        {/* Loading, Error, or Live Product Grid */}
-        {isCatalogLoading ? (
-          <div className="mt-8 sm:mt-10 grid grid-cols-2 lg:grid-cols-3 gap-3.5 sm:gap-5 lg:gap-6 max-w-[960px] mx-auto">
-            {Array.from({ length: 3 }).map((_, idx) => (
-              <div
-                key={idx}
-                className="bg-white rounded-lg border border-[#EAE5DC] overflow-hidden animate-pulse"
-              >
-                <div className="aspect-square bg-[#FAF8F3]" />
-                <div className="p-4 space-y-2.5">
-                  <div className="h-3 w-16 bg-[#EAE5DC] rounded" />
-                  <div className="h-4 w-3/4 bg-[#EAE5DC] rounded" />
-                  <div className="h-4 w-24 bg-[#EAE5DC] rounded" />
-                  <div className="h-10 w-full bg-[#EAE5DC] rounded-[4px] mt-2" />
-                </div>
-              </div>
-            ))}
-          </div>
-        ) : catalogError ? (
-          <div className="mt-8 sm:mt-10 max-w-md mx-auto p-6 rounded-xl bg-[#FAF8F3] border border-[#EAE5DC] text-center space-y-3">
-            <p className="text-[13.5px] text-[#57534E]">{catalogError}</p>
-            <button
-              type="button"
-              onClick={() => void reloadCatalog()}
-              className="inline-flex items-center justify-center px-5 py-2 rounded-[4px] bg-[#171717] text-white text-[13px] font-medium hover:bg-[#2C2A27] transition-colors cursor-pointer"
-            >
-              Retry Loading Collection
-            </button>
-          </div>
-        ) : displayedProducts.length === 0 ? (
-          <p className="mt-10 text-center text-[14px] text-[#77736D]">
-            No products are currently published in this collection.
-          </p>
-        ) : (
-          <div className={gridClasses}>
-            {displayedProducts.map((product) => (
-              <ProductCard key={product.id} product={product} />
-            ))}
-          </div>
-        )}
+        {/* Product Grid */}
+        <div className={gridClasses}>
+          {PRODUCTS.map((product) => (
+            <ProductCard key={product.id} product={product} />
+          ))}
+        </div>
 
         <div className="mt-9 text-center">
           <button
