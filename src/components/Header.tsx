@@ -1,6 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { ChevronDown, Heart, Menu, Search, ShoppingBag, X } from 'lucide-react';
-import { PRODUCTS } from '../data/catalog';
 import { useStore } from '../context/StoreContext';
 import type { ProductCategory } from '../types/store';
 import { BrandMark } from './BrandMark';
@@ -15,6 +14,7 @@ const CATEGORIES: Array<{ label: string; value: ProductCategory | 'All' }> = [
 
 export const Header: React.FC = () => {
   const {
+    products,
     totalBagCount,
     wishlistIds,
     activePage,
@@ -51,8 +51,8 @@ export const Header: React.FC = () => {
 
   const getCategoryCount = (cat: ProductCategory | 'All') =>
     cat === 'All'
-      ? PRODUCTS.length
-      : PRODUCTS.filter((p) => p.category === cat).length;
+      ? products.length
+      : products.filter((p) => p.category === cat).length;
 
   const activeCategories = CATEGORIES.filter(
     (cat) => cat.value === 'All' || getCategoryCount(cat.value) > 0

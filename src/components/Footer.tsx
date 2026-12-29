@@ -147,7 +147,7 @@ export const Footer: React.FC = () => {
               <li>
                 <button
                   type="button"
-                  onClick={() => openProductPage('tulip-gemstone-vine-bracelet')}
+                  onClick={() => openProductPage('tulip-bracelet')}
                   className="hover:text-[#171717] transition-colors cursor-pointer"
                 >
                   Tulip Bracelet

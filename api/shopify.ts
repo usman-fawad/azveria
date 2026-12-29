@@ -1,12 +1,12 @@
 import {
-  handleShopifyCheckoutRequest,
+  handleShopifyApiRequest,
   type MinimalIncomingRequest,
   type MinimalServerResponse,
-} from '../server/shopifyCheckout';
+} from '../server/shopifyApi';
 
 export default async function handler(
   req: MinimalIncomingRequest,
   res: MinimalServerResponse
 ): Promise<void> {
-  await handleShopifyCheckoutRequest(req, res);
+  await handleShopifyApiRequest(req, res);
 }

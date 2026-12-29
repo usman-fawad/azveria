@@ -8,13 +8,18 @@ import {
   X,
 } from 'lucide-react';
 import { useStore } from '../context/StoreContext';
-import { createShopifyCheckout, formatPrice } from '../services/shopifyCart';
+import { formatPrice } from '../services/shopifyCart';
 import { TrustBadgesGrid } from './TrustBadgesSection';
 import { PaymentMethodLogos } from './PaymentMethodLogos';
 
 export const CartDrawer: React.FC = () => {
   const {
     cart,
+    checkoutUrl,
+    isCartMutating,
+    mutatingLineId,
+    cartError,
+    clearCartError,
     pricing,
     totalBagCount,
     isCartOpen,
@@ -23,37 +28,32 @@ export const CartDrawer: React.FC = () => {
     removeFromCart,
   } = useStore();
 
-  const [isCheckingOut, setIsCheckingOut] = useState(false);
-  const [checkoutError, setCheckoutError] = useState<string | null>(null);
+  const [isRedirecting, setIsRedirecting] = useState(false);
 
   useEffect(() => {
-    setCheckoutError(null);
-  }, [cart, isCartOpen]);
+    if (!isCartOpen) {
+      setIsRedirecting(false);
+      clearCartError();
+    }
+  }, [isCartOpen, clearCartError]);
 
   if (!isCartOpen) return null;
 
+  const currency = pricing.currencyCode || 'PKR';
+
   const handleClose = () => {
-    if (isCheckingOut) return;
-    setCheckoutError(null);
+    if (isRedirecting) return;
+    clearCartError();
     closeCart();
   };
 
-  const handleProceedToCheckout = async () => {
-    if (isCheckingOut || cart.length === 0) return;
-    setCheckoutError(null);
-    setIsCheckingOut(true);
-
-    try {
-      const { checkoutUrl } = await createShopifyCheckout(cart);
-      window.location.assign(checkoutUrl);
-    } catch (err) {
-      setCheckoutError(
-        err instanceof Error
-          ? err.message
-          : 'Unable to start Shopify checkout right now. Please try again.'
-      );
-      setIsCheckingOut(false);
+  const handleProceedToCheckout = () => {
+    if (isCartMutating || isRedirecting || cart.length === 0) return;
+    if (!checkoutUrl || !checkoutUrl.startsWith('https://')) {
+      return;
     }
+    setIsRedirecting(true);
+    window.location.assign(checkoutUrl);
   };
 
   return (
@@ -120,11 +120,16 @@ export const CartDrawer: React.FC = () => {
               {cart.map((item) => {
                 const lineTotal = item.unitPrice * item.quantity;
                 const lineOriginal = item.originalPrice * item.quantity;
+                const isLineBusy = isCartMutating && mutatingLineId === item.lineId;
+                const variantLabel = item.variantTitle || item.selectedColor;
+                const itemCurrency = item.currencyCode || currency;
 
                 return (
                   <div
                     key={item.lineId}
-                    className="flex gap-3.5 pb-4 border-b border-[#EAE5DC]"
+                    className={`flex gap-3.5 pb-4 border-b border-[#EAE5DC] transition-opacity ${
+                      isLineBusy ? 'opacity-65' : ''
+                    }`}
                   >
                     <img
                       src={item.image}
@@ -138,17 +143,18 @@ export const CartDrawer: React.FC = () => {
                         </h3>
                         <button
                           type="button"
-                          onClick={() => removeFromCart(item.lineId)}
+                          disabled={isCartMutating}
+                          onClick={() => void removeFromCart(item.lineId)}
                           aria-label={`Remove ${item.name}`}
-                          className="text-[#9E9991] hover:text-[#C93B3B] p-0.5 cursor-pointer"
+                          className="text-[#9E9991] hover:text-[#C93B3B] p-0.5 cursor-pointer disabled:opacity-40"
                         >
                           <Trash2 className="w-4 h-4" />
                         </button>
                       </div>
 
-                      {item.selectedColor && (
+                      {variantLabel && (
                         <p className="text-[11.5px] text-[#77736D] mt-0.5">
-                          {item.selectedColor}
+                          {variantLabel}
                         </p>
                       )}
 
@@ -156,20 +162,26 @@ export const CartDrawer: React.FC = () => {
                         <div className="inline-flex items-center border border-[#EAE5DC] rounded-[4px] bg-[#FAF8F3]">
                           <button
                             type="button"
-                            onClick={() => updateQuantity(item.lineId, -1)}
+                            disabled={isCartMutating}
+                            onClick={() => void updateQuantity(item.lineId, -1)}
                             aria-label="Decrease quantity"
-                            className="w-7 h-7 flex items-center justify-center text-[#171717] hover:bg-white cursor-pointer"
+                            className="w-7 h-7 flex items-center justify-center text-[#171717] hover:bg-white cursor-pointer disabled:opacity-40"
                           >
                             <Minus className="w-3 h-3" />
                           </button>
                           <span className="w-8 text-center text-[12.5px] font-semibold">
-                            {item.quantity}
+                            {isLineBusy ? (
+                              <Loader2 className="w-3 h-3 animate-spin mx-auto" />
+                            ) : (
+                              item.quantity
+                            )}
                           </span>
                           <button
                             type="button"
-                            onClick={() => updateQuantity(item.lineId, 1)}
+                            disabled={isCartMutating}
+                            onClick={() => void updateQuantity(item.lineId, 1)}
                             aria-label="Increase quantity"
-                            className="w-7 h-7 flex items-center justify-center text-[#171717] hover:bg-white cursor-pointer"
+                            className="w-7 h-7 flex items-center justify-center text-[#171717] hover:bg-white cursor-pointer disabled:opacity-40"
                           >
                             <Plus className="w-3 h-3" />
                           </button>
@@ -178,11 +190,11 @@ export const CartDrawer: React.FC = () => {
                         <div className="text-right">
                           {lineOriginal > lineTotal && (
                             <span className="block text-[11px] text-[#9E9991] line-through">
-                              {formatPrice(lineOriginal)}
+                              {formatPrice(lineOriginal, itemCurrency)}
                             </span>
                           )}
                           <span className="text-[14px] font-bold text-[#171717]">
-                            {formatPrice(lineTotal)}
+                            {formatPrice(lineTotal, itemCurrency)}
                           </span>
                         </div>
                       </div>
@@ -197,18 +209,18 @@ export const CartDrawer: React.FC = () => {
               <div className="space-y-1.5 text-[13px]">
                 <div className="flex justify-between text-[#57534E]">
                   <span>Subtotal</span>
-                  <span>{formatPrice(pricing.subtotal)}</span>
+                  <span>{formatPrice(pricing.subtotal, currency)}</span>
                 </div>
                 {pricing.totalSavingsFromCompareAt > 0 && (
                   <div className="flex justify-between text-[#15803D] font-semibold">
                     <span>You Save</span>
-                    <span>{formatPrice(pricing.totalSavingsFromCompareAt)}</span>
+                    <span>{formatPrice(pricing.totalSavingsFromCompareAt, currency)}</span>
                   </div>
                 )}
 
                 <div className="pt-2 border-t border-[#EAE5DC] flex justify-between text-[16px] font-bold text-[#171717]">
                   <span>Total</span>
-                  <span>{formatPrice(pricing.subtotal)}</span>
+                  <span>{formatPrice(pricing.subtotal, currency)}</span>
                 </div>
               </div>
 
@@ -216,29 +228,34 @@ export const CartDrawer: React.FC = () => {
                 <TrustBadgesGrid compact />
               </div>
 
-              {checkoutError && (
+              {cartError && (
                 <p
                   role="alert"
                   className="text-[12px] text-[#C93B3B] bg-[#C93B3B]/8 border border-[#C93B3B]/25 rounded-[4px] px-3 py-2"
                 >
-                  {checkoutError}
+                  {cartError}
                 </p>
               )}
 
               <button
                 type="button"
-                disabled={isCheckingOut}
+                disabled={isCartMutating || isRedirecting || !checkoutUrl}
                 onClick={handleProceedToCheckout}
                 className={`w-full h-12 text-white text-[13.5px] font-medium tracking-wide rounded-[4px] transition-colors flex items-center justify-center gap-2 ${
-                  isCheckingOut
+                  isCartMutating || isRedirecting || !checkoutUrl
                     ? 'bg-[#2C2A27] opacity-85 cursor-wait'
                     : 'bg-[#171717] hover:bg-[#2C2A27] cursor-pointer'
                 }`}
               >
-                {isCheckingOut ? (
+                {isRedirecting ? (
                   <>
                     <Loader2 className="w-4 h-4 animate-spin" />
-                    <span>Connecting to Shopify...</span>
+                    <span>Redirecting to Checkout...</span>
+                  </>
+                ) : isCartMutating ? (
+                  <>
+                    <Loader2 className="w-4 h-4 animate-spin" />
+                    <span>Updating Bag...</span>
                   </>
                 ) : (
                   <span>Proceed to Checkout</span>

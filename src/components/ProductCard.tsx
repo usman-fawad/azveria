@@ -1,5 +1,5 @@
 import React from 'react';
-import { Heart, ShoppingBag, Star } from 'lucide-react';
+import { Heart, Loader2, ShoppingBag, Star } from 'lucide-react';
 import { useStore } from '../context/StoreContext';
 import { formatPrice } from '../services/shopifyCart';
 import type { Product } from '../types/store';
@@ -9,11 +9,22 @@ interface ProductCardProps {
 }
 
 export const ProductCard: React.FC<ProductCardProps> = ({ product }) => {
-  const { addToCart, toggleWishlist, isWishlisted, openQuickView, openProductPage } =
-    useStore();
+  const {
+    addToCart,
+    isCartMutating,
+    mutatingLineId,
+    toggleWishlist,
+    isWishlisted,
+    openQuickView,
+    openProductPage,
+  } = useStore();
 
   const saved = isWishlisted(product.id);
   const isOutOfStock = product.inStock === false;
+  const isAdding = isCartMutating && mutatingLineId === product.id;
+  const hasCompareAt =
+    product.discountPercent > 0 && product.originalPrice > product.price;
+  const currency = product.currencyCode || 'PKR';
 
   return (
     <article
@@ -108,47 +119,62 @@ export const ProductCard: React.FC<ProductCardProps> = ({ product }) => {
           </button>
         </h3>
 
-        {/* Rating Row */}
-        <div className="flex items-center gap-1 mb-2.5">
-          <div className="flex items-center gap-0.5" aria-label={`Rated ${product.rating} out of 5`}>
-            {Array.from({ length: 5 }).map((_, idx) => (
-              <Star
-                key={idx}
-                className="w-3 h-3 fill-[#D4A359] text-[#D4A359]"
-              />
-            ))}
+        {/* Rating Row (shown when rating metadata exists) */}
+        {typeof product.rating === 'number' && typeof product.reviewCount === 'number' && (
+          <div className="flex items-center gap-1 mb-2.5">
+            <div className="flex items-center gap-0.5" aria-label={`Rated ${product.rating} out of 5`}>
+              {Array.from({ length: 5 }).map((_, idx) => (
+                <Star
+                  key={idx}
+                  className="w-3 h-3 fill-[#D4A359] text-[#D4A359]"
+                />
+              ))}
+            </div>
+            <span className="text-[11px] text-[#77736D]">({product.reviewCount})</span>
           </div>
-          <span className="text-[11px] text-[#77736D]">({product.reviewCount})</span>
-        </div>
+        )}
 
         {/* Pricing Row */}
         <div className="mt-auto mb-3 flex items-center flex-wrap gap-1.5 sm:gap-2">
-          <span className="text-[12px] text-[#9E9991] line-through">
-            {formatPrice(product.originalPrice)}
-          </span>
+          {hasCompareAt && (
+            <span className="text-[12px] text-[#9E9991] line-through">
+              {formatPrice(product.originalPrice, currency)}
+            </span>
+          )}
           <span className="text-[15px] sm:text-[16px] font-bold text-[#171717]">
-            {formatPrice(product.price)}
+            {formatPrice(product.price, currency)}
           </span>
-          <span className="bg-[#FDECEC] text-[#C93B3B] text-[10px] sm:text-[11px] font-semibold px-1.5 py-[2px] rounded-[3px]">
-            -{product.discountPercent}%
-          </span>
+          {hasCompareAt && (
+            <span className="bg-[#FDECEC] text-[#C93B3B] text-[10px] sm:text-[11px] font-semibold px-1.5 py-[2px] rounded-[3px]">
+              -{product.discountPercent}%
+            </span>
+          )}
         </div>
 
         {/* Add to Bag Button */}
         <button
           type="button"
-          disabled={isOutOfStock}
+          disabled={isOutOfStock || isAdding}
           onClick={() => {
-            if (!isOutOfStock) addToCart(product);
+            if (!isOutOfStock && !isAdding) {
+              void addToCart(product);
+            }
           }}
           className={`w-full h-10 text-[12.5px] sm:text-[13px] font-medium rounded-[4px] flex items-center justify-center gap-2 transition-all ${
             isOutOfStock
               ? 'bg-[#EDE9E0] text-[#77736D] border border-[#DDD6C8] cursor-not-allowed'
-              : 'bg-[#171717] hover:bg-[#2C2A27] active:scale-[0.99] text-white cursor-pointer'
+              : isAdding
+                ? 'bg-[#2C2A27] text-white opacity-85 cursor-wait'
+                : 'bg-[#171717] hover:bg-[#2C2A27] active:scale-[0.99] text-white cursor-pointer'
           }`}
         >
           {isOutOfStock ? (
             <span>Out of Stock</span>
+          ) : isAdding ? (
+            <>
+              <Loader2 className="w-3.5 h-3.5 animate-spin" />
+              <span>Adding...</span>
+            </>
           ) : (
             <>
               <ShoppingBag className="w-3.5 h-3.5 stroke-[1.7]" />
