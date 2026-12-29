@@ -3,32 +3,44 @@ import {
   ArrowLeft,
   ChevronDown,
   Heart,
+  Loader2,
   Play,
   ShoppingBag,
   Star,
   Volume2,
 } from 'lucide-react';
-import { PRODUCTS } from '../data/catalog';
 import { useStore } from '../context/StoreContext';
-import { formatPrice } from '../services/cartService';
+import {
+  formatPrice,
+  getColorHexForValue,
+  getInitialSelectedOptions,
+  isColorOptionName,
+  resolveSelectedVariant,
+} from '../services/shopifyCart';
 import { ProductCard } from './ProductCard';
 import { StockStatusPill } from './StockStatusPill';
 import { TrustBadgesGrid } from './TrustBadgesSection';
 
 export const ProductDetailView: React.FC = () => {
   const {
+    products,
+    isCatalogLoading,
+    catalogError,
+    reloadCatalog,
     activeProductSlug,
     closeProductPage,
     navigateCollection,
     addToCart,
+    isCartMutating,
+    mutatingLineId,
     toggleWishlist,
     isWishlisted,
     openProductPage,
   } = useStore();
 
-  const product = PRODUCTS.find((p) => p.slug === activeProductSlug);
+  const product = products.find((p) => p.slug === activeProductSlug);
 
-  const [selectedColor, setSelectedColor] = useState<string | undefined>(undefined);
+  const [selectedOptions, setSelectedOptions] = useState<Record<string, string>>({});
   const [activeMedia, setActiveMedia] = useState<{ type: 'image' | 'video'; src: string }>({
     type: 'image',
     src: '',
@@ -45,8 +57,10 @@ export const ProductDetailView: React.FC = () => {
 
   useEffect(() => {
     if (product) {
-      setSelectedColor(product.availableColors?.[0]?.name);
-      setActiveMedia({ type: 'image', src: product.image });
+      const initialOpts = getInitialSelectedOptions(product);
+      setSelectedOptions(initialOpts);
+      const initialVariant = resolveSelectedVariant(product, initialOpts);
+      setActiveMedia({ type: 'image', src: initialVariant?.image || product.image });
       needsSoundTapRef.current = false;
       setNeedsSoundTap(false);
     }
@@ -126,18 +140,88 @@ export const ProductDetailView: React.FC = () => {
     };
   }, [product?.id, product?.lookVideos?.length]);
 
-  if (!product) return null;
+  if (isCatalogLoading && !product) {
+    return (
+      <main className="bg-[#FAF8F3] min-h-screen py-12">
+        <div className="max-w-[1240px] mx-auto px-4 sm:px-6 lg:px-10">
+          <div className="bg-white border border-[#EAE5DC] rounded-xl p-6 sm:p-10 grid grid-cols-1 lg:grid-cols-12 gap-8 animate-pulse">
+            <div className="lg:col-span-6 aspect-square bg-[#FAF8F3] rounded-lg" />
+            <div className="lg:col-span-6 space-y-4">
+              <div className="h-3 w-32 bg-[#EAE5DC] rounded" />
+              <div className="h-8 w-3/4 bg-[#EAE5DC] rounded" />
+              <div className="h-6 w-28 bg-[#EAE5DC] rounded" />
+              <div className="h-24 w-full bg-[#EAE5DC] rounded" />
+              <div className="h-12 w-full bg-[#EAE5DC] rounded-[4px]" />
+            </div>
+          </div>
+        </div>
+      </main>
+    );
+  }
+
+  if (catalogError && !product) {
+    return (
+      <main className="bg-[#FAF8F3] min-h-screen py-16">
+        <div className="max-w-md mx-auto px-4">
+          <div className="bg-white border border-[#EAE5DC] rounded-xl p-6 text-center space-y-3">
+            <p className="text-[14px] text-[#57534E]">{catalogError}</p>
+            <button
+              type="button"
+              onClick={() => void reloadCatalog()}
+              className="px-5 py-2 bg-[#171717] text-white text-[13px] font-medium rounded-[4px] cursor-pointer"
+            >
+              Retry
+            </button>
+          </div>
+        </div>
+      </main>
+    );
+  }
+
+  if (!product) {
+    return (
+      <main className="bg-[#FAF8F3] min-h-screen py-16">
+        <div className="max-w-md mx-auto px-4 text-center space-y-4">
+          <h1 className="font-serif-luxury text-2xl text-[#171717]">Product not found</h1>
+          <button
+            type="button"
+            onClick={closeProductPage}
+            className="inline-flex items-center gap-2 px-6 py-2.5 bg-[#171717] text-white text-[13px] font-medium rounded-[4px] cursor-pointer"
+          >
+            <ArrowLeft className="w-4 h-4" />
+            <span>Back to AZVERIA Collection</span>
+          </button>
+        </div>
+      </main>
+    );
+  }
+
+  const activeVariant = resolveSelectedVariant(product, selectedOptions);
+  const displayPrice = activeVariant?.price ?? product.price;
+  const displayOriginalPrice = activeVariant?.originalPrice ?? product.originalPrice;
+  const displayDiscount = activeVariant?.discountPercent ?? product.discountPercent;
+  const displayCurrency = activeVariant?.currencyCode ?? product.currencyCode ?? 'PKR';
+  const isAvailable = activeVariant ? activeVariant.availableForSale : product.inStock !== false;
+  const hasCompareAt = displayDiscount > 0 && displayOriginalPrice > displayPrice;
+  const isAdding = isCartMutating && mutatingLineId === product.id;
 
   const images =
     product.gallery && product.gallery.length > 0 ? product.gallery : [product.image];
   const saved = isWishlisted(product.id);
-  const pairingSuggestions = PRODUCTS.filter((p) => p.id !== product.id).slice(0, 4);
+  const pairingSuggestions = products.filter((p) => p.id !== product.id).slice(0, 4);
 
-  const activeColorObj = product.availableColors?.find((c) => c.name === selectedColor);
+  const selectedColorEntry = Object.entries(selectedOptions).find(([name]) =>
+    isColorOptionName(name)
+  );
+  const selectedColorValue = selectedColorEntry?.[1];
 
-  const handleColorSelect = (colorName: string, colorImage: string) => {
-    setSelectedColor(colorName);
-    setActiveMedia({ type: 'image', src: colorImage });
+  const handleOptionSelect = (optionName: string, value: string) => {
+    const nextOptions = { ...selectedOptions, [optionName]: value };
+    setSelectedOptions(nextOptions);
+    const matchedVariant = resolveSelectedVariant(product, nextOptions);
+    if (matchedVariant?.image) {
+      setActiveMedia({ type: 'image', src: matchedVariant.image });
+    }
   };
 
   return (
@@ -197,23 +281,13 @@ export const ProductDetailView: React.FC = () => {
                   const isActive =
                     activeMedia.type === 'image' &&
                     (activeMedia.src || product.image) === imgUrl;
-                  const matchedColor = product.availableColors?.find(
-                    (c) => c.image === imgUrl
-                  );
 
                   return (
                     <button
                       key={imgUrl + idx}
                       type="button"
-                      onClick={() => {
-                        setActiveMedia({ type: 'image', src: imgUrl });
-                        if (matchedColor) setSelectedColor(matchedColor.name);
-                      }}
-                      aria-label={
-                        matchedColor
-                          ? `View ${matchedColor.name}`
-                          : `${product.name} view ${idx + 1}`
-                      }
+                      onClick={() => setActiveMedia({ type: 'image', src: imgUrl })}
+                      aria-label={`${product.name} view ${idx + 1}`}
                       className={`w-[68px] h-[68px] sm:w-20 sm:h-20 rounded-md overflow-hidden border-2 transition-all cursor-pointer ${
                         isActive
                           ? 'border-[#171717]'
@@ -222,11 +296,7 @@ export const ProductDetailView: React.FC = () => {
                     >
                       <img
                         src={imgUrl}
-                        alt={
-                          matchedColor
-                            ? `${product.name} in ${matchedColor.name}`
-                            : `${product.name} view ${idx + 1}`
-                        }
+                        alt={`${product.name} view ${idx + 1}`}
                         className="w-full h-full object-cover"
                       />
                     </button>
@@ -282,93 +352,129 @@ export const ProductDetailView: React.FC = () => {
               {product.name}
             </h1>
 
-            <div className="mt-3 flex items-center gap-2.5">
-              <div className="flex items-center gap-0.5">
-                {Array.from({ length: 5 }).map((_, idx) => (
-                  <Star key={idx} className="w-4 h-4 fill-[#D4A359] text-[#D4A359]" />
-                ))}
+            {typeof product.rating === 'number' && typeof product.reviewCount === 'number' && (
+              <div className="mt-3 flex items-center gap-2.5">
+                <div className="flex items-center gap-0.5">
+                  {Array.from({ length: 5 }).map((_, idx) => (
+                    <Star key={idx} className="w-4 h-4 fill-[#D4A359] text-[#D4A359]" />
+                  ))}
+                </div>
+                <span className="text-[13px] text-[#77736D]">
+                  {product.rating} ({product.reviewCount})
+                </span>
               </div>
-              <span className="text-[13px] text-[#77736D]">
-                {product.rating} ({product.reviewCount})
-              </span>
-            </div>
+            )}
 
             <div className="mt-5 flex items-center gap-3">
-              <span className="text-base text-[#9E9991] line-through">
-                {formatPrice(product.originalPrice)}
-              </span>
+              {hasCompareAt && (
+                <span className="text-base text-[#9E9991] line-through">
+                  {formatPrice(displayOriginalPrice, displayCurrency)}
+                </span>
+              )}
               <span className="text-2xl font-bold text-[#171717]">
-                {formatPrice(product.price)}
+                {formatPrice(displayPrice, displayCurrency)}
               </span>
-              <span className="bg-[#FDECEC] text-[#C93B3B] text-xs font-semibold px-2.5 py-0.5 rounded">
-                Sale {product.discountPercent}% Off
-              </span>
+              {hasCompareAt && (
+                <span className="bg-[#FDECEC] text-[#C93B3B] text-xs font-semibold px-2.5 py-0.5 rounded">
+                  Sale {displayDiscount}% Off
+                </span>
+              )}
             </div>
 
-            <p className="mt-5 text-[14px] text-[#57534E] leading-relaxed">
-              {product.description}
-            </p>
+            {product.description && (
+              <p className="mt-5 text-[14px] text-[#57534E] leading-relaxed">
+                {product.description}
+              </p>
+            )}
 
-            {/* Optional Gemstone Colour Swatches */}
-            {product.availableColors && product.availableColors.length > 0 && (
-              <div className="mt-6">
-                <p className="text-[12px] font-semibold uppercase tracking-wider text-[#171717] mb-2.5">
-                  {product.category === 'Rings' ? 'Ring Finish' : 'Gemstone Shade'}:{' '}
-                  <span className="font-normal text-[#77736D]">{selectedColor}</span>
-                </p>
-                <div className="flex flex-wrap gap-2">
-                  {product.availableColors.map((col) => {
-                    const isSelected = selectedColor === col.name;
-                    return (
-                      <button
-                        key={col.name}
-                        type="button"
-                        onClick={() => handleColorSelect(col.name, col.image)}
-                        className={`inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full text-[12.5px] border transition-colors cursor-pointer ${
-                          isSelected
-                            ? 'border-[#171717] bg-[#171717] text-white'
-                            : 'border-[#EAE5DC] bg-[#FAF8F3] text-[#171717] hover:border-[#C5A46D]'
-                        }`}
-                      >
-                        <span
-                          className="w-3.5 h-3.5 rounded-full border border-black/15 shrink-0"
-                          style={{ background: col.hex }}
-                        />
-                        <span>{col.name}</span>
-                      </button>
-                    );
-                  })}
-                </div>
+            {/* Dynamic Shopify Variant Option Selectors */}
+            {product.options && product.options.length > 0 && (
+              <div className="mt-6 space-y-4">
+                {product.options.map((opt) => {
+                  const isColor = isColorOptionName(opt.name);
+                  const currentValue = selectedOptions[opt.name] ?? opt.values[0];
+
+                  return (
+                    <div key={opt.id || opt.name}>
+                      <p className="text-[12px] font-semibold uppercase tracking-wider text-[#171717] mb-2.5">
+                        {opt.name}:{' '}
+                        <span className="font-normal text-[#77736D]">{currentValue}</span>
+                      </p>
+                      <div className="flex flex-wrap gap-2">
+                        {opt.values.map((val) => {
+                          const isSelected = currentValue === val;
+                          const colorHex = isColor ? getColorHexForValue(val) : undefined;
+
+                          return (
+                            <button
+                              key={val}
+                              type="button"
+                              onClick={() => handleOptionSelect(opt.name, val)}
+                              className={`inline-flex items-center gap-2 px-3.5 py-1.5 text-[12.5px] border transition-colors cursor-pointer ${
+                                isColor ? 'rounded-full' : 'rounded-[4px]'
+                              } ${
+                                isSelected
+                                  ? 'border-[#171717] bg-[#171717] text-white'
+                                  : 'border-[#EAE5DC] bg-[#FAF8F3] text-[#171717] hover:border-[#C5A46D]'
+                              }`}
+                            >
+                              {colorHex && (
+                                <span
+                                  className="w-3.5 h-3.5 rounded-full border border-black/15 shrink-0"
+                                  style={{ background: colorHex }}
+                                />
+                              )}
+                              <span>{val}</span>
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  );
+                })}
               </div>
             )}
 
             {/* Stock / Highlight Notice */}
-            <StockStatusPill product={product} />
+            <StockStatusPill
+              product={{
+                inStock: isAvailable,
+                stockNotice: product.stockNotice,
+              }}
+            />
 
             {/* Actions */}
             <div className="mt-4 flex gap-3">
               <button
                 type="button"
-                disabled={product.inStock === false}
+                disabled={!isAvailable || isAdding}
                 onClick={() => {
-                  if (product.inStock === false) return;
-                  addToCart(product, {
-                    color: selectedColor,
-                    image: activeColorObj?.image ?? product.image,
+                  if (!isAvailable || isAdding) return;
+                  void addToCart(product, {
+                    variantId: activeVariant?.id,
+                    color: selectedColorValue,
+                    image: activeVariant?.image ?? product.image,
                   });
                 }}
                 className={`flex-1 h-12 text-[14px] font-medium rounded-[4px] flex items-center justify-center gap-2 transition-colors ${
-                  product.inStock === false
+                  !isAvailable
                     ? 'bg-[#EDE9E0] text-[#77736D] border border-[#DDD6C8] cursor-not-allowed'
-                    : 'bg-[#171717] hover:bg-[#2C2A27] text-white cursor-pointer'
+                    : isAdding
+                      ? 'bg-[#2C2A27] text-white opacity-85 cursor-wait'
+                      : 'bg-[#171717] hover:bg-[#2C2A27] text-white cursor-pointer'
                 }`}
               >
-                {product.inStock === false ? (
+                {!isAvailable ? (
                   <span>Out of Stock</span>
+                ) : isAdding ? (
+                  <>
+                    <Loader2 className="w-4 h-4 animate-spin" />
+                    <span>Adding to Bag...</span>
+                  </>
                 ) : (
                   <>
                     <ShoppingBag className="w-4 h-4" />
-                    <span>Add to Bag — {formatPrice(product.price)}</span>
+                    <span>Add to Bag — {formatPrice(displayPrice, displayCurrency)}</span>
                   </>
                 )}
               </button>

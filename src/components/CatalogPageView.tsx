@@ -1,6 +1,5 @@
 import React, { useMemo, useState } from 'react';
 import { ArrowLeft } from 'lucide-react';
-import { PRODUCTS } from '../data/catalog';
 import { useStore } from '../context/StoreContext';
 import type { Product, SortOption } from '../types/store';
 import { ProductCard } from './ProductCard';
@@ -31,24 +30,36 @@ function sortProducts(items: Product[], sortBy: SortOption): Product[] {
   if (sortBy === 'price-asc') return copy.sort((a, b) => a.price - b.price);
   if (sortBy === 'price-desc') return copy.sort((a, b) => b.price - a.price);
   if (sortBy === 'top-rated') {
-    return copy.sort((a, b) => b.rating - a.rating || b.reviewCount - a.reviewCount);
+    return copy.sort(
+      (a, b) => (b.rating ?? 0) - (a.rating ?? 0) || (b.reviewCount ?? 0) - (a.reviewCount ?? 0)
+    );
   }
   return copy;
 }
 
 export const CatalogPageView: React.FC<CatalogPageViewProps> = ({ mode }) => {
-  const { navigateHome, selectedCollectionCategory } = useStore();
+  const {
+    products,
+    isCatalogLoading,
+    catalogError,
+    reloadCatalog,
+    navigateHome,
+    selectedCollectionCategory,
+  } = useStore();
   const [sortBy, setSortBy] = useState<SortOption>('featured');
 
   const meta = PAGE_COPY[mode];
 
   const basePool = useMemo(() => {
-    if (mode === 'bestsellers') return PRODUCTS.filter((p) => p.isBestseller);
-    if (selectedCollectionCategory !== 'All') {
-      return PRODUCTS.filter((p) => p.category === selectedCollectionCategory);
+    if (mode === 'bestsellers') {
+      const explicitBestSellers = products.filter((p) => p.isBestseller);
+      return explicitBestSellers.length > 0 ? explicitBestSellers : products;
     }
-    return PRODUCTS;
-  }, [mode, selectedCollectionCategory]);
+    if (selectedCollectionCategory !== 'All') {
+      return products.filter((p) => p.category === selectedCollectionCategory);
+    }
+    return products;
+  }, [mode, products, selectedCollectionCategory]);
 
   const displayedProducts = useMemo(
     () => sortProducts(basePool, sortBy),
@@ -130,11 +141,46 @@ export const CatalogPageView: React.FC<CatalogPageViewProps> = ({ mode }) => {
         </div>
 
         {/* Product Grid */}
-        <div key={`${mode}-${sortBy}`} className={gridClasses}>
-          {displayedProducts.map((product) => (
-            <ProductCard key={product.id} product={product} />
-          ))}
-        </div>
+        {isCatalogLoading ? (
+          <div className="mt-8 grid grid-cols-2 lg:grid-cols-3 gap-3.5 sm:gap-5 lg:gap-6 max-w-[960px] mx-auto">
+            {Array.from({ length: 3 }).map((_, idx) => (
+              <div
+                key={idx}
+                className="bg-white rounded-lg border border-[#EAE5DC] overflow-hidden animate-pulse"
+              >
+                <div className="aspect-square bg-white" />
+                <div className="p-4 space-y-2.5">
+                  <div className="h-3 w-16 bg-[#EAE5DC] rounded" />
+                  <div className="h-4 w-3/4 bg-[#EAE5DC] rounded" />
+                  <div className="h-10 w-full bg-[#EAE5DC] rounded-[4px]" />
+                </div>
+              </div>
+            ))}
+          </div>
+        ) : catalogError ? (
+          <div className="mt-10 max-w-md mx-auto p-6 rounded-xl bg-white border border-[#EAE5DC] text-center space-y-3">
+            <p className="text-[13.5px] text-[#57534E]">{catalogError}</p>
+            <button
+              type="button"
+              onClick={() => void reloadCatalog()}
+              className="inline-flex items-center justify-center px-5 py-2 rounded-[4px] bg-[#171717] text-white text-[13px] font-medium hover:bg-[#2C2A27] transition-colors cursor-pointer"
+            >
+              Retry
+            </button>
+          </div>
+        ) : displayedProducts.length === 0 ? (
+          <div className="mt-12 text-center py-10">
+            <p className="text-[14px] text-[#77736D]">
+              No products matched this collection right now.
+            </p>
+          </div>
+        ) : (
+          <div key={`${mode}-${sortBy}`} className={gridClasses}>
+            {displayedProducts.map((product) => (
+              <ProductCard key={product.id} product={product} />
+            ))}
+          </div>
+        )}
       </div>
     </main>
   );

@@ -12,29 +12,64 @@ export interface ProductColorOption {
   image: string;
 }
 
-export interface Product {
+export interface ProductOption {
   id: string;
-  slug: string;
   name: string;
-  category: ProductCategory;
+  values: string[];
+}
+
+export interface ProductVariant {
+  id: string;
+  title: string;
+  availableForSale: boolean;
   price: number;
   originalPrice: number;
   discountPercent: number;
-  rating: number;
-  reviewCount: number;
+  currencyCode: string;
+  image?: string;
+  selectedOptions: Array<{ name: string; value: string }>;
+}
+
+export interface ShopifyCollection {
+  id: string;
+  title: string;
+  handle: string;
+  description: string;
+  productIds: string[];
+  productHandles: string[];
+}
+
+export interface Product {
+  id: string;
+  slug: string;
+  shopifyVariantId: string;
+  name: string;
+  category: ProductCategory | string;
+  price: number;
+  originalPrice: number;
+  discountPercent: number;
+  currencyCode?: string;
+  rating?: number;
+  reviewCount?: number;
   image: string;
   gallery?: string[];
   video?: string;
   videoPoster?: string;
   lookVideos?: string[];
   availableColors?: ProductColorOption[];
-  badge?: 'TRENDING ★' | 'JUST LAUNCHED' | 'BEST SELLER' | 'Trending + Best Seller';
+  options?: ProductOption[];
+  variants?: ProductVariant[];
+  collectionHandles?: string[];
+  collectionTitles?: string[];
+  tags?: string[];
+  badge?: string;
   inStock?: boolean;
   stockNotice?: string;
   isBestseller: boolean;
   isCelineCollection: boolean;
   shortDescription: string;
   description: string;
+  descriptionHtml?: string;
   materials: string;
   dimensions: string;
   careInstructions: string;
@@ -44,15 +79,21 @@ export interface Product {
 
 export interface CartItem {
   lineId: string;
+  cartLineId?: string;
   productId: string;
+  shopifyVariantId: string;
+  slug?: string;
   name: string;
   category: string;
   image: string;
   unitPrice: number;
   originalPrice: number;
+  currencyCode?: string;
   quantity: number;
-  selectedFinish: MetalFinish;
-  selectedSize: string;
+  variantTitle?: string;
+  selectedOptions?: Array<{ name: string; value: string }>;
+  selectedFinish?: MetalFinish;
+  selectedSize?: string;
   selectedColor?: string;
 }
 
@@ -67,4 +108,5 @@ export interface CartPricingSummary {
   compareAtTotal: number;
   shippingCost: number;
   totalSavingsFromCompareAt: number;
+  currencyCode?: string;
 }

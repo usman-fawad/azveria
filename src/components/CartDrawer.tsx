@@ -1,7 +1,6 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
-  CheckCircle2,
-  Mail,
+  Loader2,
   Minus,
   Plus,
   ShoppingBag,
@@ -9,13 +8,18 @@ import {
   X,
 } from 'lucide-react';
 import { useStore } from '../context/StoreContext';
-import { formatPrice } from '../services/cartService';
+import { formatPrice } from '../services/shopifyCart';
 import { TrustBadgesGrid } from './TrustBadgesSection';
 import { PaymentMethodLogos } from './PaymentMethodLogos';
 
 export const CartDrawer: React.FC = () => {
   const {
     cart,
+    checkoutUrl,
+    isCartMutating,
+    mutatingLineId,
+    cartError,
+    clearCartError,
     pricing,
     totalBagCount,
     isCartOpen,
@@ -24,9 +28,33 @@ export const CartDrawer: React.FC = () => {
     removeFromCart,
   } = useStore();
 
-  const [showOrderSummary, setShowOrderSummary] = useState(false);
+  const [isRedirecting, setIsRedirecting] = useState(false);
+
+  useEffect(() => {
+    if (!isCartOpen) {
+      setIsRedirecting(false);
+      clearCartError();
+    }
+  }, [isCartOpen, clearCartError]);
 
   if (!isCartOpen) return null;
+
+  const currency = pricing.currencyCode || 'PKR';
+
+  const handleClose = () => {
+    if (isRedirecting) return;
+    clearCartError();
+    closeCart();
+  };
+
+  const handleProceedToCheckout = () => {
+    if (isCartMutating || isRedirecting || cart.length === 0) return;
+    if (!checkoutUrl || !checkoutUrl.startsWith('https://')) {
+      return;
+    }
+    setIsRedirecting(true);
+    window.location.assign(checkoutUrl);
+  };
 
   return (
     <div
@@ -37,10 +65,7 @@ export const CartDrawer: React.FC = () => {
     >
       <div
         className="fixed inset-0 bg-black/45 backdrop-blur-[2px] animate-fade-in"
-        onClick={() => {
-          setShowOrderSummary(false);
-          closeCart();
-        }}
+        onClick={handleClose}
       />
 
       <div className="relative w-full max-w-[440px] bg-white h-full shadow-2xl flex flex-col z-10 animate-slide-right">
@@ -54,10 +79,7 @@ export const CartDrawer: React.FC = () => {
           </div>
           <button
             type="button"
-            onClick={() => {
-              setShowOrderSummary(false);
-              closeCart();
-            }}
+            onClick={handleClose}
             aria-label="Close shopping bag"
             className="p-1.5 text-[#171717] hover:text-[#C5A46D] cursor-pointer"
           >
@@ -91,65 +113,6 @@ export const CartDrawer: React.FC = () => {
               <TrustBadgesGrid compact />
             </div>
           </div>
-        ) : showOrderSummary ? (
-          <div className="flex-1 overflow-y-auto p-6 space-y-5 luxury-scroll bg-[#FAF8F3]">
-            <button
-              type="button"
-              onClick={() => setShowOrderSummary(false)}
-              className="text-[12.5px] font-medium text-[#171717] underline underline-offset-4 hover:text-[#C5A46D] cursor-pointer"
-            >
-              &larr; Back to Shopping Bag
-            </button>
-
-            <div className="p-5 bg-white border border-[#EAE5DC] rounded-lg space-y-3">
-              <div className="flex items-center gap-2 text-[#171717]">
-                <CheckCircle2 className="w-5 h-5 text-[#C5A46D]" />
-                <h3 className="font-serif-luxury text-lg font-semibold">
-                  Order Summary
-                </h3>
-              </div>
-              <p className="text-[13px] text-[#57534E] leading-relaxed">
-                Online checkout is currently unavailable directly on the storefront. To complete
-                your order or arrange delivery, please reach out to AZVERIA Client Care with your
-                selected pieces.
-              </p>
-              <a
-                href="mailto:azveria9@gmail.com"
-                className="inline-flex items-center gap-2 text-[13px] font-medium text-[#171717] hover:text-[#C5A46D] transition-colors"
-              >
-                <Mail className="w-4 h-4 text-[#C5A46D]" aria-hidden="true" />
-                <span>azveria9@gmail.com</span>
-              </a>
-            </div>
-
-            <div className="p-5 bg-white border border-[#EAE5DC] rounded-lg space-y-2.5 text-[13px]">
-              <h4 className="font-semibold text-[#171717] pb-2 border-b border-[#EAE5DC]">
-                Bag Summary
-              </h4>
-              <div className="flex justify-between text-[#57534E]">
-                <span>Bag Merchandise ({totalBagCount} items)</span>
-                <span>{formatPrice(pricing.subtotal)}</span>
-              </div>
-              {pricing.totalSavingsFromCompareAt > 0 && (
-                <div className="flex justify-between text-[#15803D] font-medium">
-                  <span>Seasonal Savings</span>
-                  <span>-{formatPrice(pricing.totalSavingsFromCompareAt)}</span>
-                </div>
-              )}
-
-              <div className="pt-2.5 border-t border-[#EAE5DC] flex justify-between text-[15px] font-bold text-[#171717]">
-                <span>Estimated Total</span>
-                <span>{formatPrice(pricing.subtotal)}</span>
-              </div>
-            </div>
-
-            <div className="p-4 bg-white border border-[#EAE5DC] rounded-lg space-y-3">
-              <TrustBadgesGrid compact />
-              <div className="pt-2.5 border-t border-[#EAE5DC] flex justify-center">
-                <PaymentMethodLogos compact />
-              </div>
-            </div>
-          </div>
         ) : (
           <>
             {/* Cart Line Items */}
@@ -157,11 +120,16 @@ export const CartDrawer: React.FC = () => {
               {cart.map((item) => {
                 const lineTotal = item.unitPrice * item.quantity;
                 const lineOriginal = item.originalPrice * item.quantity;
+                const isLineBusy = isCartMutating && mutatingLineId === item.lineId;
+                const variantLabel = item.variantTitle || item.selectedColor;
+                const itemCurrency = item.currencyCode || currency;
 
                 return (
                   <div
                     key={item.lineId}
-                    className="flex gap-3.5 pb-4 border-b border-[#EAE5DC]"
+                    className={`flex gap-3.5 pb-4 border-b border-[#EAE5DC] transition-opacity ${
+                      isLineBusy ? 'opacity-65' : ''
+                    }`}
                   >
                     <img
                       src={item.image}
@@ -175,17 +143,18 @@ export const CartDrawer: React.FC = () => {
                         </h3>
                         <button
                           type="button"
-                          onClick={() => removeFromCart(item.lineId)}
+                          disabled={isCartMutating}
+                          onClick={() => void removeFromCart(item.lineId)}
                           aria-label={`Remove ${item.name}`}
-                          className="text-[#9E9991] hover:text-[#C93B3B] p-0.5 cursor-pointer"
+                          className="text-[#9E9991] hover:text-[#C93B3B] p-0.5 cursor-pointer disabled:opacity-40"
                         >
                           <Trash2 className="w-4 h-4" />
                         </button>
                       </div>
 
-                      {item.selectedColor && (
+                      {variantLabel && (
                         <p className="text-[11.5px] text-[#77736D] mt-0.5">
-                          {item.selectedColor}
+                          {variantLabel}
                         </p>
                       )}
 
@@ -193,20 +162,26 @@ export const CartDrawer: React.FC = () => {
                         <div className="inline-flex items-center border border-[#EAE5DC] rounded-[4px] bg-[#FAF8F3]">
                           <button
                             type="button"
-                            onClick={() => updateQuantity(item.lineId, -1)}
+                            disabled={isCartMutating}
+                            onClick={() => void updateQuantity(item.lineId, -1)}
                             aria-label="Decrease quantity"
-                            className="w-7 h-7 flex items-center justify-center text-[#171717] hover:bg-white cursor-pointer"
+                            className="w-7 h-7 flex items-center justify-center text-[#171717] hover:bg-white cursor-pointer disabled:opacity-40"
                           >
                             <Minus className="w-3 h-3" />
                           </button>
                           <span className="w-8 text-center text-[12.5px] font-semibold">
-                            {item.quantity}
+                            {isLineBusy ? (
+                              <Loader2 className="w-3 h-3 animate-spin mx-auto" />
+                            ) : (
+                              item.quantity
+                            )}
                           </span>
                           <button
                             type="button"
-                            onClick={() => updateQuantity(item.lineId, 1)}
+                            disabled={isCartMutating}
+                            onClick={() => void updateQuantity(item.lineId, 1)}
                             aria-label="Increase quantity"
-                            className="w-7 h-7 flex items-center justify-center text-[#171717] hover:bg-white cursor-pointer"
+                            className="w-7 h-7 flex items-center justify-center text-[#171717] hover:bg-white cursor-pointer disabled:opacity-40"
                           >
                             <Plus className="w-3 h-3" />
                           </button>
@@ -215,11 +190,11 @@ export const CartDrawer: React.FC = () => {
                         <div className="text-right">
                           {lineOriginal > lineTotal && (
                             <span className="block text-[11px] text-[#9E9991] line-through">
-                              {formatPrice(lineOriginal)}
+                              {formatPrice(lineOriginal, itemCurrency)}
                             </span>
                           )}
                           <span className="text-[14px] font-bold text-[#171717]">
-                            {formatPrice(lineTotal)}
+                            {formatPrice(lineTotal, itemCurrency)}
                           </span>
                         </div>
                       </div>
@@ -234,18 +209,18 @@ export const CartDrawer: React.FC = () => {
               <div className="space-y-1.5 text-[13px]">
                 <div className="flex justify-between text-[#57534E]">
                   <span>Subtotal</span>
-                  <span>{formatPrice(pricing.subtotal)}</span>
+                  <span>{formatPrice(pricing.subtotal, currency)}</span>
                 </div>
                 {pricing.totalSavingsFromCompareAt > 0 && (
                   <div className="flex justify-between text-[#15803D] font-semibold">
                     <span>You Save</span>
-                    <span>{formatPrice(pricing.totalSavingsFromCompareAt)}</span>
+                    <span>{formatPrice(pricing.totalSavingsFromCompareAt, currency)}</span>
                   </div>
                 )}
 
                 <div className="pt-2 border-t border-[#EAE5DC] flex justify-between text-[16px] font-bold text-[#171717]">
                   <span>Total</span>
-                  <span>{formatPrice(pricing.subtotal)}</span>
+                  <span>{formatPrice(pricing.subtotal, currency)}</span>
                 </div>
               </div>
 
@@ -253,12 +228,38 @@ export const CartDrawer: React.FC = () => {
                 <TrustBadgesGrid compact />
               </div>
 
+              {cartError && (
+                <p
+                  role="alert"
+                  className="text-[12px] text-[#C93B3B] bg-[#C93B3B]/8 border border-[#C93B3B]/25 rounded-[4px] px-3 py-2"
+                >
+                  {cartError}
+                </p>
+              )}
+
               <button
                 type="button"
-                onClick={() => setShowOrderSummary(true)}
-                className="w-full h-12 bg-[#171717] hover:bg-[#2C2A27] text-white text-[13.5px] font-medium tracking-wide rounded-[4px] transition-colors cursor-pointer"
+                disabled={isCartMutating || isRedirecting || !checkoutUrl}
+                onClick={handleProceedToCheckout}
+                className={`w-full h-12 text-white text-[13.5px] font-medium tracking-wide rounded-[4px] transition-colors flex items-center justify-center gap-2 ${
+                  isCartMutating || isRedirecting || !checkoutUrl
+                    ? 'bg-[#2C2A27] opacity-85 cursor-wait'
+                    : 'bg-[#171717] hover:bg-[#2C2A27] cursor-pointer'
+                }`}
               >
-                Proceed to Checkout
+                {isRedirecting ? (
+                  <>
+                    <Loader2 className="w-4 h-4 animate-spin" />
+                    <span>Redirecting to Checkout...</span>
+                  </>
+                ) : isCartMutating ? (
+                  <>
+                    <Loader2 className="w-4 h-4 animate-spin" />
+                    <span>Updating Bag...</span>
+                  </>
+                ) : (
+                  <span>Proceed to Checkout</span>
+                )}
               </button>
 
               <div className="pt-1 flex justify-center">
