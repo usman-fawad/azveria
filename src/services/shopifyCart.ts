@@ -17,6 +17,8 @@ import type {
 const DEFAULT_STORE_DOMAIN = 'ftiqwu-sx.myshopify.com';
 const DEFAULT_STOREFRONT_TOKEN = '897ca404dcb6fc0e62482783ab47b00b';
 const DEFAULT_API_VERSION = '2026-10';
+const CATALOG_CACHE_KEY = 'azveria_shopify_catalog_cache_v1';
+const CATALOG_CACHE_MAX_AGE_MS = 1000 * 60 * 30; // 30 minutes SWR window
 
 const metaEnv =
   (import.meta as ImportMeta & { env?: Record<string, string | undefined> }).env ?? {};
@@ -48,7 +50,6 @@ export interface ShopifyCartLineNode {
   quantity: number;
   attributes: Array<{ key: string; value: string }>;
   cost: {
-    totalAmount: ShopifyMoney;
     amountPerQuantity: ShopifyMoney;
     compareAtAmountPerQuantity: ShopifyMoney | null;
   };
@@ -64,7 +65,6 @@ export interface ShopifyCartLineNode {
       id: string;
       title: string;
       handle: string;
-      productType: string;
       featuredImage: { url: string; altText?: string | null } | null;
     };
   };
@@ -74,14 +74,22 @@ export interface ShopifyCartData {
   id: string;
   checkoutUrl: string;
   totalQuantity: number;
-  note?: string | null;
   cost: {
     subtotalAmount: ShopifyMoney;
-    totalAmount: ShopifyMoney;
   };
   lines: {
     nodes: ShopifyCartLineNode[];
   };
+}
+
+export interface CatalogSnapshot {
+  products: Product[];
+  collections: ShopifyCollection[];
+  currencyCode: string;
+}
+
+interface StoredCatalogCache extends CatalogSnapshot {
+  cachedAt: number;
 }
 
 interface RawShopifyProductNode {
@@ -91,10 +99,9 @@ interface RawShopifyProductNode {
   productType: string;
   tags: string[];
   description: string;
-  descriptionHtml: string;
   availableForSale: boolean;
-  featuredImage: { url: string; altText?: string | null } | null;
-  images: { nodes: Array<{ url: string; altText?: string | null }> };
+  featuredImage: { url: string } | null;
+  images: { nodes: Array<{ url: string }> };
   options: Array<{ id: string; name: string; values: string[] }>;
   ratingMetafield?: { value: string } | null;
   ratingCountMetafield?: { value: string } | null;
@@ -105,7 +112,7 @@ interface RawShopifyProductNode {
       availableForSale: boolean;
       price: ShopifyMoney;
       compareAtPrice: ShopifyMoney | null;
-      image: { url: string; altText?: string | null } | null;
+      image: { url: string } | null;
       selectedOptions: Array<{ name: string; value: string }>;
     }>;
   };
@@ -123,7 +130,6 @@ interface RawShopifyCollectionNode {
 
 interface RawCatalogData {
   shop?: {
-    name?: string;
     paymentSettings?: { currencyCode?: string };
   };
   collections?: { nodes: RawShopifyCollectionNode[] };
@@ -133,21 +139,17 @@ interface RawCatalogData {
 const CATALOG_QUERY = `
   query StorefrontCatalog {
     shop {
-      name
-      primaryDomain {
-        url
-      }
       paymentSettings {
         currencyCode
       }
     }
-    collections(first: 25) {
+    collections(first: 15) {
       nodes {
         id
         title
         handle
         description
-        products(first: 50) {
+        products(first: 30) {
           nodes {
             id
             handle
@@ -155,7 +157,7 @@ const CATALOG_QUERY = `
         }
       }
     }
-    products(first: 50) {
+    products(first: 30) {
       nodes {
         id
         title
@@ -163,18 +165,13 @@ const CATALOG_QUERY = `
         productType
         tags
         description
-        descriptionHtml
         availableForSale
         featuredImage {
           url
-          altText
         }
-        images(first: 20) {
+        images(first: 10) {
           nodes {
             url
-            altText
-            width
-            height
           }
         }
         options {
@@ -188,7 +185,7 @@ const CATALOG_QUERY = `
         ratingCountMetafield: metafield(namespace: "reviews", key: "rating_count") {
           value
         }
-        variants(first: 50) {
+        variants(first: 25) {
           nodes {
             id
             title
@@ -203,7 +200,6 @@ const CATALOG_QUERY = `
             }
             image {
               url
-              altText
             }
             selectedOptions {
               name
@@ -221,18 +217,13 @@ const CART_FIELDS_FRAGMENT = `
     id
     checkoutUrl
     totalQuantity
-    note
     cost {
       subtotalAmount {
         amount
         currencyCode
       }
-      totalAmount {
-        amount
-        currencyCode
-      }
     }
-    lines(first: 100) {
+    lines(first: 50) {
       nodes {
         id
         quantity
@@ -241,10 +232,6 @@ const CART_FIELDS_FRAGMENT = `
           value
         }
         cost {
-          totalAmount {
-            amount
-            currencyCode
-          }
           amountPerQuantity {
             amount
             currencyCode
@@ -279,7 +266,6 @@ const CART_FIELDS_FRAGMENT = `
               id
               title
               handle
-              productType
               featuredImage {
                 url
                 altText
@@ -377,6 +363,49 @@ const COLOR_HEX_MAP: Record<string, string> = {
   lavender: '#AE76B6',
   multicolor: 'linear-gradient(135deg, #AE76B6 0%, #F39BB4 55%, #F5F5F5 100%)',
 };
+
+const preloadedImageUrls = new Set<string>();
+
+/**
+ * Resizes Shopify CDN image URLs using `?width=` so the CDN automatically
+ * delivers compact AVIF/WebP images sized to the container.
+ */
+export function getOptimizedShopifyImageUrl(url: string, width: number): string {
+  if (!url || !url.includes('cdn.shopify.com')) return url;
+  try {
+    const parsed = new URL(url);
+    parsed.searchParams.set('width', String(Math.round(width)));
+    return parsed.toString();
+  } catch {
+    return url;
+  }
+}
+
+export function getShopifyImageSrcSet(url: string, widths: number[]): string | undefined {
+  if (!url || !url.includes('cdn.shopify.com')) return undefined;
+  return widths
+    .map((w) => `${getOptimizedShopifyImageUrl(url, w)} ${w}w`)
+    .join(', ');
+}
+
+export function preloadImageUrl(url: string, width?: number): void {
+  if (typeof window === 'undefined' || !url) return;
+  const target = width ? getOptimizedShopifyImageUrl(url, width) : url;
+  if (preloadedImageUrls.has(target)) return;
+  preloadedImageUrls.add(target);
+  const img = new Image();
+  img.decoding = 'async';
+  img.src = target;
+}
+
+export function preloadProductMedia(product: Product): void {
+  preloadImageUrl(product.image, 960);
+  if (product.gallery) {
+    for (const imgUrl of product.gallery.slice(0, 4)) {
+      preloadImageUrl(imgUrl, 180);
+    }
+  }
+}
 
 export function inferCategoryFromShopify(
   productType: string,
@@ -595,13 +624,46 @@ function transformShopifyProduct(
     isCelineCollection,
     shortDescription: buildShortDescription(description),
     description,
-    descriptionHtml: raw.descriptionHtml,
     materials: description || DEFAULT_PRODUCT_MATERIALS,
     dimensions: DEFAULT_PRODUCT_DIMENSIONS,
     careInstructions: DEFAULT_PRODUCT_CARE,
     availableFinishes: ['18K Gold Vermeil'],
     availableSizes: sizeOpt?.values ?? ['One Size'],
   };
+}
+
+export function readCachedCatalog(): CatalogSnapshot | null {
+  if (typeof window === 'undefined') return null;
+  try {
+    const raw = localStorage.getItem(CATALOG_CACHE_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as StoredCatalogCache;
+    if (
+      !Array.isArray(parsed.products) ||
+      parsed.products.length === 0 ||
+      typeof parsed.cachedAt !== 'number' ||
+      Date.now() - parsed.cachedAt > CATALOG_CACHE_MAX_AGE_MS
+    ) {
+      return null;
+    }
+    return {
+      products: parsed.products,
+      collections: parsed.collections ?? [],
+      currencyCode: parsed.currencyCode || 'PKR',
+    };
+  } catch {
+    return null;
+  }
+}
+
+function writeCachedCatalog(snapshot: CatalogSnapshot): void {
+  if (typeof window === 'undefined') return;
+  try {
+    const payload: StoredCatalogCache = { ...snapshot, cachedAt: Date.now() };
+    localStorage.setItem(CATALOG_CACHE_KEY, JSON.stringify(payload));
+  } catch {
+    // Ignore storage quota errors
+  }
 }
 
 async function storefrontFetch<T>(
@@ -641,31 +703,55 @@ async function storefrontFetch<T>(
   return payload.data;
 }
 
+let inFlightCatalogPromise: Promise<CatalogSnapshot> | null = null;
+
 /**
- * Fetches live Shopify products & collections directly via Storefront API 2026-10.
+ * Fetches live Shopify products & collections directly via Storefront API 2026-10,
+ * deduplicating concurrent calls and caching snapshots for instant repeat loads.
  */
-export async function fetchShopifyCatalog(): Promise<{
-  products: Product[];
-  collections: ShopifyCollection[];
-  currencyCode: string;
-}> {
-  const data = await storefrontFetch<RawCatalogData>(CATALOG_QUERY);
-  const currencyCode = data.shop?.paymentSettings?.currencyCode || 'PKR';
+export async function fetchShopifyCatalog(force = false): Promise<CatalogSnapshot> {
+  if (!force && inFlightCatalogPromise) {
+    return inFlightCatalogPromise;
+  }
 
-  const collections: ShopifyCollection[] = (data.collections?.nodes ?? []).map((col) => ({
-    id: col.id,
-    title: col.title,
-    handle: col.handle,
-    description: col.description || '',
-    productIds: (col.products?.nodes ?? []).map((p) => p.id),
-    productHandles: (col.products?.nodes ?? []).map((p) => p.handle),
-  }));
+  const promise = (async () => {
+    const data = await storefrontFetch<RawCatalogData>(CATALOG_QUERY);
+    const currencyCode = data.shop?.paymentSettings?.currencyCode || 'PKR';
 
-  const products = (data.products?.nodes ?? []).map((prod) =>
-    transformShopifyProduct(prod, collections, currencyCode)
-  );
+    const collections: ShopifyCollection[] = (data.collections?.nodes ?? []).map((col) => ({
+      id: col.id,
+      title: col.title,
+      handle: col.handle,
+      description: col.description || '',
+      productIds: (col.products?.nodes ?? []).map((p) => p.id),
+      productHandles: (col.products?.nodes ?? []).map((p) => p.handle),
+    }));
 
-  return { products, collections, currencyCode };
+    const products = (data.products?.nodes ?? []).map((prod) =>
+      transformShopifyProduct(prod, collections, currencyCode)
+    );
+
+    const snapshot: CatalogSnapshot = { products, collections, currencyCode };
+    writeCachedCatalog(snapshot);
+    return snapshot;
+  })();
+
+  inFlightCatalogPromise = promise;
+  try {
+    return await promise;
+  } finally {
+    if (inFlightCatalogPromise === promise) {
+      inFlightCatalogPromise = null;
+    }
+  }
+}
+
+// Start fetching the catalog as soon as the module loads in the browser
+// so network latency overlaps with React initialization.
+if (typeof window !== 'undefined') {
+  void fetchShopifyCatalog().catch(() => {
+    // Handled inside StoreContext on mount
+  });
 }
 
 export async function fetchShopifyCart(cartId: string): Promise<ShopifyCartData | null> {
@@ -788,7 +874,7 @@ export function mapShopifyCartToItems(
       shopifyVariantId: merch.id,
       slug: merch.product.handle,
       name: merch.product.title,
-      category: matchedProduct?.category ?? merch.product.productType ?? 'Collection',
+      category: matchedProduct?.category ?? 'Collection',
       image:
         merch.image?.url ||
         merch.product.featuredImage?.url ||

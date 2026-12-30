@@ -1,7 +1,11 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Loader2, Search, ShoppingBag, X } from 'lucide-react';
 import { useStore } from '../context/StoreContext';
-import { formatPrice } from '../services/shopifyCart';
+import {
+  formatPrice,
+  getOptimizedShopifyImageUrl,
+  preloadProductMedia,
+} from '../services/shopifyCart';
 
 export const SearchOverlay: React.FC = () => {
   const {
@@ -93,11 +97,13 @@ export const SearchOverlay: React.FC = () => {
                 return (
                   <div
                     key={product.id}
+                    onMouseEnter={() => preloadProductMedia(product)}
                     className="flex items-center gap-3 p-2.5 rounded-lg border border-[#EAE5DC] hover:border-[#C5A46D] transition-colors bg-white"
                   >
                     <img
-                      src={product.image}
+                      src={getOptimizedShopifyImageUrl(product.image, 180)}
                       alt={product.name}
+                      decoding="async"
                       onClick={() => openProductPage(product.slug)}
                       className="w-16 h-16 rounded object-cover bg-[#FAF8F3] cursor-pointer shrink-0"
                     />

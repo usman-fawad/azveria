@@ -5,6 +5,8 @@ import {
   formatPrice,
   getColorHexForValue,
   getInitialSelectedOptions,
+  getOptimizedShopifyImageUrl,
+  getShopifyImageSrcSet,
   isColorOptionName,
   resolveSelectedVariant,
 } from '../services/shopifyCart';
@@ -86,8 +88,12 @@ export const QuickViewModal: React.FC = () => {
         {/* Left Photo */}
         <div className="aspect-square bg-[#FAF8F3] relative">
           <img
-            src={previewImage || quickViewProduct.image}
+            src={getOptimizedShopifyImageUrl(previewImage || quickViewProduct.image, 720)}
+            srcSet={getShopifyImageSrcSet(previewImage || quickViewProduct.image, [480, 720, 960])}
+            sizes="(max-width: 768px) 90vw, 384px"
             alt={quickViewProduct.name}
+            decoding="async"
+            fetchPriority="high"
             className="w-full h-full object-cover"
           />
           {quickViewProduct.video && (

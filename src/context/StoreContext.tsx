@@ -14,6 +14,7 @@ import {
   fetchShopifyCart,
   fetchShopifyCatalog,
   mapShopifyCartToItems,
+  readCachedCatalog,
   removeShopifyCartLines,
   updateShopifyCartLines,
   type ShopifyCartData,
@@ -134,6 +135,7 @@ interface StoreContextValue {
   addToCart: (product: Product, options?: AddToCartOptions) => Promise<boolean>;
   updateQuantity: (lineId: string, delta: number) => Promise<void>;
   removeFromCart: (lineId: string) => Promise<void>;
+  flushPendingCartAndGetCheckoutUrl: () => Promise<string | null>;
   clearCart: () => void;
   toggleWishlist: (productId: string, productName?: string) => void;
   isWishlisted: (productId: string) => boolean;
@@ -143,14 +145,18 @@ interface StoreContextValue {
 const StoreContext = createContext<StoreContextValue | undefined>(undefined);
 
 const SHOPIFY_CART_ID_KEY = 'azveria_shopify_cart_id_v1';
+const SHOPIFY_CART_SNAPSHOT_KEY = 'azveria_shopify_cart_snapshot_v1';
 const WISHLIST_STORAGE_KEY = 'azveria_wishlist_v1';
+const QUANTITY_DEBOUNCE_MS = 220;
 
-function saveCartId(id: string | null): void {
+function saveCartCache(cart: ShopifyCartData | null): void {
   try {
-    if (id) {
-      localStorage.setItem(SHOPIFY_CART_ID_KEY, id);
+    if (cart?.id) {
+      localStorage.setItem(SHOPIFY_CART_ID_KEY, cart.id);
+      localStorage.setItem(SHOPIFY_CART_SNAPSHOT_KEY, JSON.stringify(cart));
     } else {
       localStorage.removeItem(SHOPIFY_CART_ID_KEY);
+      localStorage.removeItem(SHOPIFY_CART_SNAPSHOT_KEY);
     }
   } catch {
     // Ignore storage quota errors
@@ -165,18 +171,43 @@ function loadCartId(): string | null {
   }
 }
 
+function loadCartSnapshot(): ShopifyCartData | null {
+  try {
+    const raw = localStorage.getItem(SHOPIFY_CART_SNAPSHOT_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as ShopifyCartData;
+    return parsed?.id ? parsed : null;
+  } catch {
+    return null;
+  }
+}
+
 export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
-  const [products, setProducts] = useState<Product[]>([]);
-  const [collections, setCollections] = useState<ShopifyCollection[]>([]);
-  const [currencyCode, setCurrencyCode] = useState<string>('PKR');
-  const [isCatalogLoading, setIsCatalogLoading] = useState<boolean>(true);
+  const initialCache = useMemo(() => readCachedCatalog(), []);
+
+  const [products, setProducts] = useState<Product[]>(() => initialCache?.products ?? []);
+  const [collections, setCollections] = useState<ShopifyCollection[]>(
+    () => initialCache?.collections ?? []
+  );
+  const [currencyCode, setCurrencyCode] = useState<string>(
+    () => initialCache?.currencyCode ?? 'PKR'
+  );
+  const [isCatalogLoading, setIsCatalogLoading] = useState<boolean>(!initialCache);
   const [catalogError, setCatalogError] = useState<string | null>(null);
 
-  const [shopifyCart, setShopifyCart] = useState<ShopifyCartData | null>(null);
+  const [shopifyCart, setShopifyCart] = useState<ShopifyCartData | null>(() =>
+    loadCartSnapshot()
+  );
   const [isCartMutating, setIsCartMutating] = useState<boolean>(false);
   const [mutatingLineId, setMutatingLineId] = useState<string | null>(null);
   const [cartError, setCartError] = useState<string | null>(null);
+
   const cartIdRef = useRef<string | null>(loadCartId());
+  const confirmedCartRef = useRef<ShopifyCartData | null>(shopifyCart);
+  const pendingQtyUpdatesRef = useRef<Map<string, number>>(new Map());
+  const debounceTimerRef = useRef<number | null>(null);
+  const activeSyncPromiseRef = useRef<Promise<ShopifyCartData | null> | null>(null);
+  const hasProductsRef = useRef<boolean>(Boolean(initialCache?.products?.length));
 
   const [wishlistIds, setWishlistIds] = useState<string[]>(() => {
     try {
@@ -212,25 +243,37 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     }, 3200);
   }, []);
 
-  const reloadCatalog = useCallback(async () => {
-    setIsCatalogLoading(true);
+  const syncCartState = useCallback((nextCart: ShopifyCartData | null) => {
+    confirmedCartRef.current = nextCart;
+    setShopifyCart(nextCart);
+    cartIdRef.current = nextCart?.id ?? null;
+    saveCartCache(nextCart);
+  }, []);
+
+  const reloadCatalog = useCallback(async (force = false) => {
+    if (!hasProductsRef.current) {
+      setIsCatalogLoading(true);
+    }
     setCatalogError(null);
     try {
-      const result = await fetchShopifyCatalog();
+      const result = await fetchShopifyCatalog(force);
+      hasProductsRef.current = result.products.length > 0;
       setProducts(result.products);
       setCollections(result.collections);
       setCurrencyCode(result.currencyCode);
     } catch (err) {
-      setCatalogError(
-        err instanceof Error ? err.message : 'Unable to load products from Shopify.'
-      );
+      if (!hasProductsRef.current) {
+        setCatalogError(
+          err instanceof Error ? err.message : 'Unable to load products from Shopify.'
+        );
+      }
     } finally {
       setIsCatalogLoading(false);
     }
   }, []);
 
   useEffect(() => {
-    void reloadCatalog();
+    void reloadCatalog(false);
   }, [reloadCatalog]);
 
   useEffect(() => {
@@ -242,23 +285,19 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       .then((remoteCart) => {
         if (cancelled) return;
         if (remoteCart && remoteCart.id) {
-          setShopifyCart(remoteCart);
-          cartIdRef.current = remoteCart.id;
-          saveCartId(remoteCart.id);
+          syncCartState(remoteCart);
         } else {
-          cartIdRef.current = null;
-          saveCartId(null);
-          setShopifyCart(null);
+          syncCartState(null);
         }
       })
       .catch(() => {
-        // Keep cartId for retry if temporary network hiccup
+        // Keep snapshot for retry if temporary network hiccup
       });
 
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [syncCartState]);
 
   useEffect(() => {
     try {
@@ -299,6 +338,70 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       document.title = 'AZVERIA';
     }
   }, [activePage, activeProductSlug, selectedCollectionCategory, products]);
+
+  const flushPendingCartSync = useCallback(async (): Promise<ShopifyCartData | null> => {
+    if (debounceTimerRef.current !== null) {
+      window.clearTimeout(debounceTimerRef.current);
+      debounceTimerRef.current = null;
+    }
+
+    if (activeSyncPromiseRef.current) {
+      await activeSyncPromiseRef.current.catch(() => null);
+    }
+
+    const pendingEntries = Array.from(pendingQtyUpdatesRef.current.entries());
+    const currentCartId = cartIdRef.current;
+    if (pendingEntries.length === 0 || !currentCartId) {
+      return confirmedCartRef.current;
+    }
+
+    pendingQtyUpdatesRef.current.clear();
+
+    const linesToRemove = pendingEntries
+      .filter(([, qty]) => qty <= 0)
+      .map(([id]) => id);
+    const linesToUpdate = pendingEntries
+      .filter(([, qty]) => qty > 0)
+      .map(([id, quantity]) => ({ id, quantity }));
+
+    const runSync = async () => {
+      setIsCartMutating(true);
+      setCartError(null);
+      try {
+        let latestCart = confirmedCartRef.current;
+        if (linesToRemove.length > 0) {
+          latestCart = await removeShopifyCartLines(currentCartId, linesToRemove);
+        }
+        if (linesToUpdate.length > 0) {
+          latestCart = await updateShopifyCartLines(currentCartId, linesToUpdate);
+        }
+        syncCartState(latestCart);
+        return latestCart;
+      } catch (err) {
+        const msg =
+          err instanceof Error ? err.message : 'Unable to sync cart updates with Shopify.';
+        setCartError(msg);
+        showToast(msg);
+        if (confirmedCartRef.current) {
+          setShopifyCart(confirmedCartRef.current);
+        }
+        return confirmedCartRef.current;
+      } finally {
+        setIsCartMutating(false);
+        setMutatingLineId(null);
+      }
+    };
+
+    const syncPromise = runSync();
+    activeSyncPromiseRef.current = syncPromise;
+    try {
+      return await syncPromise;
+    } finally {
+      if (activeSyncPromiseRef.current === syncPromise) {
+        activeSyncPromiseRef.current = null;
+      }
+    }
+  }, [showToast, syncCartState]);
 
   const cart = useMemo(
     () => mapShopifyCartToItems(shopifyCart, products),
@@ -384,13 +487,6 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
-  const syncCartState = (nextCart: ShopifyCartData | null) => {
-    setShopifyCart(nextCart);
-    const nextId = nextCart?.id ?? null;
-    cartIdRef.current = nextId;
-    saveCartId(nextId);
-  };
-
   const addToCart: StoreContextValue['addToCart'] = async (product, options) => {
     const chosenVariant =
       (options?.variantId && product.variants?.find((v) => v.id === options.variantId)) ||
@@ -411,6 +507,8 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       showToast('This product is not yet available for checkout.');
       return false;
     }
+
+    await flushPendingCartSync();
 
     const quantity = Math.max(1, options?.quantity ?? 1);
     const openDrawer = options?.openDrawer ?? true;
@@ -436,7 +534,6 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         try {
           updatedCart = await addShopifyCartLines(currentCartId, linePayload);
         } catch {
-          // If the stored cart expired or checked out on Shopify, create a fresh cart.
           updatedCart = await createShopifyCart(linePayload);
         }
       } else {
@@ -463,34 +560,45 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
 
   const updateQuantity = async (lineId: string, delta: number) => {
     const currentCartId = cartIdRef.current;
-    const targetItem = cart.find((item) => item.lineId === lineId);
-    if (!currentCartId || !targetItem) return;
+    if (!currentCartId) return;
 
-    const nextQty = targetItem.quantity + delta;
-    setCartError(null);
-    setIsCartMutating(true);
-    setMutatingLineId(lineId);
+    const currentLines = shopifyCart?.lines?.nodes ?? [];
+    const targetLine = currentLines.find((l) => l.id === lineId);
+    if (!targetLine) return;
 
-    try {
-      const updatedCart =
+    const nextQty = Math.max(0, targetLine.quantity + delta);
+    pendingQtyUpdatesRef.current.set(lineId, nextQty);
+
+    // Apply optimistic cart update immediately for responsive UI
+    if (shopifyCart) {
+      const nextNodes =
         nextQty <= 0
-          ? await removeShopifyCartLines(currentCartId, [lineId])
-          : await updateShopifyCartLines(currentCartId, [{ id: lineId, quantity: nextQty }]);
-      syncCartState(updatedCart);
-    } catch (err) {
-      const msg =
-        err instanceof Error ? err.message : 'Unable to update item quantity.';
-      setCartError(msg);
-      showToast(msg);
-    } finally {
-      setIsCartMutating(false);
-      setMutatingLineId(null);
+          ? currentLines.filter((l) => l.id !== lineId)
+          : currentLines.map((l) =>
+              l.id === lineId ? { ...l, quantity: nextQty } : l
+            );
+      const nextTotalQuantity = nextNodes.reduce((sum, l) => sum + l.quantity, 0);
+      setShopifyCart({
+        ...shopifyCart,
+        totalQuantity: nextTotalQuantity,
+        lines: { nodes: nextNodes },
+      });
     }
+
+    if (debounceTimerRef.current !== null) {
+      window.clearTimeout(debounceTimerRef.current);
+    }
+    debounceTimerRef.current = window.setTimeout(() => {
+      void flushPendingCartSync();
+    }, QUANTITY_DEBOUNCE_MS);
   };
 
   const removeFromCart = async (lineId: string) => {
     const currentCartId = cartIdRef.current;
     if (!currentCartId) return;
+
+    pendingQtyUpdatesRef.current.delete(lineId);
+    await flushPendingCartSync();
 
     setCartError(null);
     setIsCartMutating(true);
@@ -510,7 +618,17 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     }
   };
 
+  const flushPendingCartAndGetCheckoutUrl = useCallback(async (): Promise<string | null> => {
+    const latest = await flushPendingCartSync();
+    return latest?.checkoutUrl ?? confirmedCartRef.current?.checkoutUrl ?? null;
+  }, [flushPendingCartSync]);
+
   const clearCart = () => {
+    if (debounceTimerRef.current !== null) {
+      window.clearTimeout(debounceTimerRef.current);
+      debounceTimerRef.current = null;
+    }
+    pendingQtyUpdatesRef.current.clear();
     syncCartState(null);
     setCartError(null);
   };
@@ -537,7 +655,7 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         currencyCode,
         isCatalogLoading,
         catalogError,
-        reloadCatalog,
+        reloadCatalog: () => reloadCatalog(true),
         cart,
         checkoutUrl: shopifyCart?.checkoutUrl ?? null,
         isCartMutating,
@@ -576,6 +694,7 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         addToCart,
         updateQuantity,
         removeFromCart,
+        flushPendingCartAndGetCheckoutUrl,
         clearCart,
         toggleWishlist,
         isWishlisted,

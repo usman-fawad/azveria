@@ -14,6 +14,8 @@ import {
   formatPrice,
   getColorHexForValue,
   getInitialSelectedOptions,
+  getOptimizedShopifyImageUrl,
+  getShopifyImageSrcSet,
   isColorOptionName,
   resolveSelectedVariant,
 } from '../services/shopifyCart';
@@ -268,8 +270,12 @@ export const ProductDetailView: React.FC = () => {
                 </video>
               ) : (
                 <img
-                  src={activeMedia.src || product.image}
+                  src={getOptimizedShopifyImageUrl(activeMedia.src || product.image, 960)}
+                  srcSet={getShopifyImageSrcSet(activeMedia.src || product.image, [640, 960, 1280])}
+                  sizes="(max-width: 1024px) 92vw, 560px"
                   alt={product.name}
+                  decoding="async"
+                  fetchPriority="high"
                   className="w-full h-full object-cover"
                 />
               )}
@@ -295,8 +301,10 @@ export const ProductDetailView: React.FC = () => {
                       }`}
                     >
                       <img
-                        src={imgUrl}
+                        src={getOptimizedShopifyImageUrl(imgUrl, 180)}
                         alt={`${product.name} view ${idx + 1}`}
+                        loading="lazy"
+                        decoding="async"
                         className="w-full h-full object-cover"
                       />
                     </button>

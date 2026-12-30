@@ -8,7 +8,7 @@ import {
   X,
 } from 'lucide-react';
 import { useStore } from '../context/StoreContext';
-import { formatPrice } from '../services/shopifyCart';
+import { formatPrice, getOptimizedShopifyImageUrl } from '../services/shopifyCart';
 import { TrustBadgesGrid } from './TrustBadgesSection';
 import { PaymentMethodLogos } from './PaymentMethodLogos';
 
@@ -26,6 +26,7 @@ export const CartDrawer: React.FC = () => {
     closeCart,
     updateQuantity,
     removeFromCart,
+    flushPendingCartAndGetCheckoutUrl,
   } = useStore();
 
   const [isRedirecting, setIsRedirecting] = useState(false);
@@ -37,6 +38,22 @@ export const CartDrawer: React.FC = () => {
     }
   }, [isCartOpen, clearCartError]);
 
+  useEffect(() => {
+    if (!isCartOpen || !checkoutUrl) return;
+    try {
+      const origin = new URL(checkoutUrl).origin;
+      if (!document.querySelector(`link[rel="preconnect"][href="${origin}"]`)) {
+        const link = document.createElement('link');
+        link.rel = 'preconnect';
+        link.href = origin;
+        link.crossOrigin = 'anonymous';
+        document.head.appendChild(link);
+      }
+    } catch {
+      // Ignore invalid URL
+    }
+  }, [isCartOpen, checkoutUrl]);
+
   if (!isCartOpen) return null;
 
   const currency = pricing.currencyCode || 'PKR';
@@ -47,13 +64,15 @@ export const CartDrawer: React.FC = () => {
     closeCart();
   };
 
-  const handleProceedToCheckout = () => {
-    if (isCartMutating || isRedirecting || cart.length === 0) return;
-    if (!checkoutUrl || !checkoutUrl.startsWith('https://')) {
-      return;
-    }
+  const handleProceedToCheckout = async () => {
+    if (isRedirecting || cart.length === 0) return;
     setIsRedirecting(true);
-    window.location.assign(checkoutUrl);
+    const liveCheckoutUrl = await flushPendingCartAndGetCheckoutUrl();
+    if (liveCheckoutUrl && liveCheckoutUrl.startsWith('https://')) {
+      window.location.assign(liveCheckoutUrl);
+    } else {
+      setIsRedirecting(false);
+    }
   };
 
   return (
@@ -132,8 +151,9 @@ export const CartDrawer: React.FC = () => {
                     }`}
                   >
                     <img
-                      src={item.image}
+                      src={getOptimizedShopifyImageUrl(item.image, 180)}
                       alt={item.name}
+                      decoding="async"
                       className="w-20 h-20 rounded-md object-cover bg-[#FAF8F3] border border-[#EAE5DC] shrink-0"
                     />
                     <div className="flex-1 min-w-0">
@@ -143,7 +163,7 @@ export const CartDrawer: React.FC = () => {
                         </h3>
                         <button
                           type="button"
-                          disabled={isCartMutating}
+                          disabled={isRedirecting}
                           onClick={() => void removeFromCart(item.lineId)}
                           aria-label={`Remove ${item.name}`}
                           className="text-[#9E9991] hover:text-[#C93B3B] p-0.5 cursor-pointer disabled:opacity-40"
@@ -162,7 +182,7 @@ export const CartDrawer: React.FC = () => {
                         <div className="inline-flex items-center border border-[#EAE5DC] rounded-[4px] bg-[#FAF8F3]">
                           <button
                             type="button"
-                            disabled={isCartMutating}
+                            disabled={isRedirecting}
                             onClick={() => void updateQuantity(item.lineId, -1)}
                             aria-label="Decrease quantity"
                             className="w-7 h-7 flex items-center justify-center text-[#171717] hover:bg-white cursor-pointer disabled:opacity-40"
@@ -178,7 +198,7 @@ export const CartDrawer: React.FC = () => {
                           </span>
                           <button
                             type="button"
-                            disabled={isCartMutating}
+                            disabled={isRedirecting}
                             onClick={() => void updateQuantity(item.lineId, 1)}
                             aria-label="Increase quantity"
                             className="w-7 h-7 flex items-center justify-center text-[#171717] hover:bg-white cursor-pointer disabled:opacity-40"
@@ -239,10 +259,10 @@ export const CartDrawer: React.FC = () => {
 
               <button
                 type="button"
-                disabled={isCartMutating || isRedirecting || !checkoutUrl}
-                onClick={handleProceedToCheckout}
+                disabled={isRedirecting || (!checkoutUrl && isCartMutating)}
+                onClick={() => void handleProceedToCheckout()}
                 className={`w-full h-12 text-white text-[13.5px] font-medium tracking-wide rounded-[4px] transition-colors flex items-center justify-center gap-2 ${
-                  isCartMutating || isRedirecting || !checkoutUrl
+                  isRedirecting || (!checkoutUrl && isCartMutating)
                     ? 'bg-[#2C2A27] opacity-85 cursor-wait'
                     : 'bg-[#171717] hover:bg-[#2C2A27] cursor-pointer'
                 }`}
@@ -252,7 +272,7 @@ export const CartDrawer: React.FC = () => {
                     <Loader2 className="w-4 h-4 animate-spin" />
                     <span>Redirecting to Checkout...</span>
                   </>
-                ) : isCartMutating ? (
+                ) : isCartMutating && !checkoutUrl ? (
                   <>
                     <Loader2 className="w-4 h-4 animate-spin" />
                     <span>Updating Bag...</span>

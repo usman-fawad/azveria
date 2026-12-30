@@ -1,7 +1,11 @@
 import React from 'react';
 import { Heart, Loader2, ShoppingBag, Trash2, X } from 'lucide-react';
 import { useStore } from '../context/StoreContext';
-import { formatPrice } from '../services/shopifyCart';
+import {
+  formatPrice,
+  getOptimizedShopifyImageUrl,
+  preloadProductMedia,
+} from '../services/shopifyCart';
 
 export const WishlistDrawer: React.FC = () => {
   const {
@@ -75,8 +79,10 @@ export const WishlistDrawer: React.FC = () => {
                   className="flex gap-3.5 pb-4 border-b border-[#EAE5DC]"
                 >
                   <img
-                    src={product.image}
+                    src={getOptimizedShopifyImageUrl(product.image, 180)}
                     alt={product.name}
+                    decoding="async"
+                    onMouseEnter={() => preloadProductMedia(product)}
                     onClick={() => openProductPage(product.slug)}
                     className="w-20 h-20 rounded-md object-cover bg-[#FAF8F3] border border-[#EAE5DC] cursor-pointer shrink-0"
                   />

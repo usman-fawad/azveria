@@ -78,8 +78,8 @@ export const CelineCollectionSection: React.FC<CelineCollectionSectionProps> = (
           </p>
         ) : (
           <div className={gridClasses}>
-            {displayedProducts.map((product) => (
-              <ProductCard key={product.id} product={product} />
+            {displayedProducts.map((product, idx) => (
+              <ProductCard key={product.id} product={product} priority={idx < 4} />
             ))}
           </div>
         )}

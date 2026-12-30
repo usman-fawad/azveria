@@ -1,14 +1,20 @@
 import React from 'react';
 import { Heart, Loader2, ShoppingBag, Star } from 'lucide-react';
 import { useStore } from '../context/StoreContext';
-import { formatPrice } from '../services/shopifyCart';
+import {
+  formatPrice,
+  getOptimizedShopifyImageUrl,
+  getShopifyImageSrcSet,
+  preloadProductMedia,
+} from '../services/shopifyCart';
 import type { Product } from '../types/store';
 
 interface ProductCardProps {
   product: Product;
+  priority?: boolean;
 }
 
-export const ProductCard: React.FC<ProductCardProps> = ({ product }) => {
+export const ProductCard: React.FC<ProductCardProps> = ({ product, priority = false }) => {
   const {
     addToCart,
     isCartMutating,
@@ -26,8 +32,13 @@ export const ProductCard: React.FC<ProductCardProps> = ({ product }) => {
     product.discountPercent > 0 && product.originalPrice > product.price;
   const currency = product.currencyCode || 'PKR';
 
+  const cardImageSrc = getOptimizedShopifyImageUrl(product.image, 600);
+  const cardImageSrcSet = getShopifyImageSrcSet(product.image, [360, 600, 900]);
+
   return (
     <article
+      onMouseEnter={() => preloadProductMedia(product)}
+      onTouchStart={() => preloadProductMedia(product)}
       className={`bg-white rounded-lg overflow-hidden flex flex-col transition-all duration-300 group ${
         isOutOfStock
           ? 'border border-[#E5DFD3] opacity-75'
@@ -40,9 +51,13 @@ export const ProductCard: React.FC<ProductCardProps> = ({ product }) => {
         onClick={() => openProductPage(product.slug)}
       >
         <img
-          src={product.image}
+          src={cardImageSrc}
+          srcSet={cardImageSrcSet}
+          sizes="(max-width: 640px) 46vw, (max-width: 1024px) 30vw, 280px"
           alt={product.name}
-          loading="lazy"
+          loading={priority ? 'eager' : 'lazy'}
+          decoding="async"
+          fetchPriority={priority ? 'high' : 'auto'}
           className={`w-full h-full object-cover transition-transform duration-500 ease-out ${
             isOutOfStock ? 'grayscale-[55%] opacity-55' : 'group-hover:scale-[1.04]'
           }`}

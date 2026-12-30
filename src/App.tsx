@@ -1,20 +1,47 @@
-import React from 'react';
-import { AboutUsPage } from './components/AboutUsPage';
+import React, { Suspense, lazy, useEffect } from 'react';
 import { AnnouncementBar } from './components/AnnouncementBar';
 import { CartDrawer } from './components/CartDrawer';
-import { CatalogPageView } from './components/CatalogPageView';
 import { CelineCollectionSection } from './components/CelineCollectionSection';
 import { Footer } from './components/Footer';
 import { Header } from './components/Header';
 import { HeroSection } from './components/HeroSection';
-import { ProductDetailView } from './components/ProductDetailView';
 import { ProductLooksSection } from './components/ProductLooksSection';
-import { QuickViewModal } from './components/QuickViewModal';
-import { SearchOverlay } from './components/SearchOverlay';
-import { SupportInfoModal } from './components/SupportInfoModal';
 import { TrustBadgesSection } from './components/TrustBadgesSection';
-import { WishlistDrawer } from './components/WishlistDrawer';
 import { StoreProvider, useStore } from './context/StoreContext';
+
+const loadAboutUsPage = () => import('./components/AboutUsPage');
+const loadCatalogPageView = () => import('./components/CatalogPageView');
+const loadProductDetailView = () => import('./components/ProductDetailView');
+const loadQuickViewModal = () => import('./components/QuickViewModal');
+const loadSearchOverlay = () => import('./components/SearchOverlay');
+const loadSupportInfoModal = () => import('./components/SupportInfoModal');
+const loadWishlistDrawer = () => import('./components/WishlistDrawer');
+
+const AboutUsPage = lazy(() =>
+  loadAboutUsPage().then((m) => ({ default: m.AboutUsPage }))
+);
+const CatalogPageView = lazy(() =>
+  loadCatalogPageView().then((m) => ({ default: m.CatalogPageView }))
+);
+const ProductDetailView = lazy(() =>
+  loadProductDetailView().then((m) => ({ default: m.ProductDetailView }))
+);
+const QuickViewModal = lazy(() =>
+  loadQuickViewModal().then((m) => ({ default: m.QuickViewModal }))
+);
+const SearchOverlay = lazy(() =>
+  loadSearchOverlay().then((m) => ({ default: m.SearchOverlay }))
+);
+const SupportInfoModal = lazy(() =>
+  loadSupportInfoModal().then((m) => ({ default: m.SupportInfoModal }))
+);
+const WishlistDrawer = lazy(() =>
+  loadWishlistDrawer().then((m) => ({ default: m.WishlistDrawer }))
+);
+
+const PageSuspenseFallback: React.FC = () => (
+  <main className="bg-[#FAF8F3] flex-1 min-h-[60vh]" aria-busy="true" />
+);
 
 const StorefrontContent: React.FC = () => {
   const {
@@ -23,15 +50,45 @@ const StorefrontContent: React.FC = () => {
     navigateCollection,
   } = useStore();
 
+  useEffect(() => {
+    const prefetchSecondaryRoutes = () => {
+      void loadProductDetailView();
+      void loadCatalogPageView();
+      void loadQuickViewModal();
+    };
+    const w = window as Window & {
+      requestIdleCallback?: (cb: () => void) => number;
+      cancelIdleCallback?: (id: number) => void;
+    };
+    if (typeof w.requestIdleCallback === 'function') {
+      const idleId = w.requestIdleCallback(prefetchSecondaryRoutes);
+      return () => w.cancelIdleCallback?.(idleId);
+    }
+    const timer = window.setTimeout(prefetchSecondaryRoutes, 600);
+    return () => window.clearTimeout(timer);
+  }, []);
+
   const renderMainContent = () => {
     if (activePage === 'product') {
-      return <ProductDetailView />;
+      return (
+        <Suspense fallback={<PageSuspenseFallback />}>
+          <ProductDetailView />
+        </Suspense>
+      );
     }
     if (activePage === 'about') {
-      return <AboutUsPage />;
+      return (
+        <Suspense fallback={<PageSuspenseFallback />}>
+          <AboutUsPage />
+        </Suspense>
+      );
     }
     if (activePage === 'collection' || activePage === 'bestsellers') {
-      return <CatalogPageView mode={activePage} />;
+      return (
+        <Suspense fallback={<PageSuspenseFallback />}>
+          <CatalogPageView mode={activePage} />
+        </Suspense>
+      );
     }
 
     return (
@@ -61,10 +118,12 @@ const StorefrontContent: React.FC = () => {
 
       {/* Interactive Drawers & Modals */}
       <CartDrawer />
-      <WishlistDrawer />
-      <SearchOverlay />
-      <QuickViewModal />
-      <SupportInfoModal />
+      <Suspense fallback={null}>
+        <WishlistDrawer />
+        <SearchOverlay />
+        <QuickViewModal />
+        <SupportInfoModal />
+      </Suspense>
 
       {/* Subtle Toast Notification */}
       {toast && (

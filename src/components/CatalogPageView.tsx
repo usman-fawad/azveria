@@ -176,8 +176,8 @@ export const CatalogPageView: React.FC<CatalogPageViewProps> = ({ mode }) => {
           </div>
         ) : (
           <div key={`${mode}-${sortBy}`} className={gridClasses}>
-            {displayedProducts.map((product) => (
-              <ProductCard key={product.id} product={product} />
+            {displayedProducts.map((product, idx) => (
+              <ProductCard key={product.id} product={product} priority={idx < 4} />
             ))}
           </div>
         )}
