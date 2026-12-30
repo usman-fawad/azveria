@@ -125,10 +125,10 @@ export const SearchOverlay: React.FC = () => {
                         <button
                           type="button"
                           disabled={isOutOfStock || isAdding}
-                          onClick={async () => {
+                          onClick={() => {
                             if (isOutOfStock || isAdding) return;
-                            const added = await addToCart(product, { openDrawer: true });
-                            if (added) closeSearch();
+                            void addToCart(product, { openDrawer: true });
+                            closeSearch();
                           }}
                           className={`inline-flex items-center gap-1 px-2.5 py-1 text-[11px] rounded ${
                             isOutOfStock

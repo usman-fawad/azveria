@@ -36,7 +36,7 @@ export const Footer: React.FC = () => {
   };
 
   return (
-    <footer className="bg-white border-t border-[#EAE5DC] text-[#171717]">
+    <footer className="bg-white border-t border-[#EAE5DC] text-[#171717] defer-section">
       <div className="max-w-[1240px] mx-auto px-4 sm:px-6 lg:px-10 pt-14 pb-8">
         {/* 4-Column Main Footer Grid */}
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-12 gap-10 lg:gap-8">

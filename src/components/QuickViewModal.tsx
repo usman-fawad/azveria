@@ -215,14 +215,14 @@ export const QuickViewModal: React.FC = () => {
               <button
                 type="button"
                 disabled={!isAvailable || isAdding}
-                onClick={async () => {
+                onClick={() => {
                   if (!isAvailable || isAdding) return;
-                  const added = await addToCart(quickViewProduct, {
+                  void addToCart(quickViewProduct, {
                     variantId: activeVariant?.id,
                     color: selectedColorValue,
                     image: previewImage || quickViewProduct.image,
                   });
-                  if (added) closeQuickView();
+                  closeQuickView();
                 }}
                 className={`flex-1 h-11 text-[13px] font-medium rounded-[4px] flex items-center justify-center gap-2 transition-colors ${
                   !isAvailable

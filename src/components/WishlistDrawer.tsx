@@ -117,10 +117,10 @@ export const WishlistDrawer: React.FC = () => {
                     <button
                       type="button"
                       disabled={product.inStock === false || isAdding}
-                      onClick={async () => {
+                      onClick={() => {
                         if (product.inStock === false || isAdding) return;
-                        const added = await addToCart(product, { openDrawer: true });
-                        if (added) closeWishlist();
+                        void addToCart(product, { openDrawer: true });
+                        closeWishlist();
                       }}
                       className={`mt-2.5 w-full h-8 text-xs font-medium rounded-[4px] flex items-center justify-center gap-1.5 transition-colors ${
                         product.inStock === false

@@ -139,6 +139,7 @@ export const CartDrawer: React.FC = () => {
               {cart.map((item) => {
                 const lineTotal = item.unitPrice * item.quantity;
                 const lineOriginal = item.originalPrice * item.quantity;
+                const isOptimistic = item.lineId.startsWith('optimistic:');
                 const isLineBusy = isCartMutating && mutatingLineId === item.lineId;
                 const variantLabel = item.variantTitle || item.selectedColor;
                 const itemCurrency = item.currencyCode || currency;
@@ -163,7 +164,7 @@ export const CartDrawer: React.FC = () => {
                         </h3>
                         <button
                           type="button"
-                          disabled={isRedirecting}
+                          disabled={isRedirecting || isOptimistic}
                           onClick={() => void removeFromCart(item.lineId)}
                           aria-label={`Remove ${item.name}`}
                           className="text-[#9E9991] hover:text-[#C93B3B] p-0.5 cursor-pointer disabled:opacity-40"
@@ -182,7 +183,7 @@ export const CartDrawer: React.FC = () => {
                         <div className="inline-flex items-center border border-[#EAE5DC] rounded-[4px] bg-[#FAF8F3]">
                           <button
                             type="button"
-                            disabled={isRedirecting}
+                            disabled={isRedirecting || isOptimistic}
                             onClick={() => void updateQuantity(item.lineId, -1)}
                             aria-label="Decrease quantity"
                             className="w-7 h-7 flex items-center justify-center text-[#171717] hover:bg-white cursor-pointer disabled:opacity-40"
@@ -198,7 +199,7 @@ export const CartDrawer: React.FC = () => {
                           </span>
                           <button
                             type="button"
-                            disabled={isRedirecting}
+                            disabled={isRedirecting || isOptimistic}
                             onClick={() => void updateQuantity(item.lineId, 1)}
                             aria-label="Increase quantity"
                             className="w-7 h-7 flex items-center justify-center text-[#171717] hover:bg-white cursor-pointer disabled:opacity-40"
@@ -259,10 +260,10 @@ export const CartDrawer: React.FC = () => {
 
               <button
                 type="button"
-                disabled={isRedirecting || (!checkoutUrl && isCartMutating)}
+                disabled={isRedirecting}
                 onClick={() => void handleProceedToCheckout()}
                 className={`w-full h-12 text-white text-[13.5px] font-medium tracking-wide rounded-[4px] transition-colors flex items-center justify-center gap-2 ${
-                  isRedirecting || (!checkoutUrl && isCartMutating)
+                  isRedirecting
                     ? 'bg-[#2C2A27] opacity-85 cursor-wait'
                     : 'bg-[#171717] hover:bg-[#2C2A27] cursor-pointer'
                 }`}
@@ -271,11 +272,6 @@ export const CartDrawer: React.FC = () => {
                   <>
                     <Loader2 className="w-4 h-4 animate-spin" />
                     <span>Redirecting to Checkout...</span>
-                  </>
-                ) : isCartMutating && !checkoutUrl ? (
-                  <>
-                    <Loader2 className="w-4 h-4 animate-spin" />
-                    <span>Updating Bag...</span>
                   </>
                 ) : (
                   <span>Proceed to Checkout</span>

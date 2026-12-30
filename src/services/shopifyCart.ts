@@ -1,3 +1,4 @@
+import { CATALOG_QUERY } from './shopifyQueries';
 import {
   DEFAULT_PRODUCT_CARE,
   DEFAULT_PRODUCT_DIMENSIONS,
@@ -18,7 +19,7 @@ const DEFAULT_STORE_DOMAIN = 'ftiqwu-sx.myshopify.com';
 const DEFAULT_STOREFRONT_TOKEN = '897ca404dcb6fc0e62482783ab47b00b';
 const DEFAULT_API_VERSION = '2026-10';
 const CATALOG_CACHE_KEY = 'azveria_shopify_catalog_cache_v1';
-const CATALOG_CACHE_MAX_AGE_MS = 1000 * 60 * 30; // 30 minutes SWR window
+const CATALOG_CACHE_MAX_AGE_MS = 1000 * 60 * 60 * 24 * 7; // 7 days SWR display window
 
 const metaEnv =
   (import.meta as ImportMeta & { env?: Record<string, string | undefined> }).env ?? {};
@@ -135,82 +136,6 @@ interface RawCatalogData {
   collections?: { nodes: RawShopifyCollectionNode[] };
   products?: { nodes: RawShopifyProductNode[] };
 }
-
-const CATALOG_QUERY = `
-  query StorefrontCatalog {
-    shop {
-      paymentSettings {
-        currencyCode
-      }
-    }
-    collections(first: 15) {
-      nodes {
-        id
-        title
-        handle
-        description
-        products(first: 30) {
-          nodes {
-            id
-            handle
-          }
-        }
-      }
-    }
-    products(first: 30) {
-      nodes {
-        id
-        title
-        handle
-        productType
-        tags
-        description
-        availableForSale
-        featuredImage {
-          url
-        }
-        images(first: 10) {
-          nodes {
-            url
-          }
-        }
-        options {
-          id
-          name
-          values
-        }
-        ratingMetafield: metafield(namespace: "reviews", key: "rating") {
-          value
-        }
-        ratingCountMetafield: metafield(namespace: "reviews", key: "rating_count") {
-          value
-        }
-        variants(first: 25) {
-          nodes {
-            id
-            title
-            availableForSale
-            price {
-              amount
-              currencyCode
-            }
-            compareAtPrice {
-              amount
-              currencyCode
-            }
-            image {
-              url
-            }
-            selectedOptions {
-              name
-              value
-            }
-          }
-        }
-      }
-    }
-  }
-`;
 
 const CART_FIELDS_FRAGMENT = `
   fragment CartFields on Cart {
@@ -705,9 +630,14 @@ async function storefrontFetch<T>(
 
 let inFlightCatalogPromise: Promise<CatalogSnapshot> | null = null;
 
+type WindowWithPrefetch = Window & {
+  __azveriaCatalogPrefetch?: Promise<{ data?: RawCatalogData } | null> | null;
+};
+
 /**
  * Fetches live Shopify products & collections directly via Storefront API 2026-10,
- * deduplicating concurrent calls and caching snapshots for instant repeat loads.
+ * consuming any early <head> prefetch, deduplicating concurrent calls, and
+ * caching snapshots for instant repeat loads.
  */
 export async function fetchShopifyCatalog(force = false): Promise<CatalogSnapshot> {
   if (!force && inFlightCatalogPromise) {
@@ -715,7 +645,28 @@ export async function fetchShopifyCatalog(force = false): Promise<CatalogSnapsho
   }
 
   const promise = (async () => {
-    const data = await storefrontFetch<RawCatalogData>(CATALOG_QUERY);
+    let data: RawCatalogData | undefined;
+
+    if (!force && typeof window !== 'undefined') {
+      const w = window as WindowWithPrefetch;
+      const prefetched = w.__azveriaCatalogPrefetch;
+      w.__azveriaCatalogPrefetch = null;
+      if (prefetched) {
+        try {
+          const json = await prefetched;
+          if (json?.data?.products) {
+            data = json.data;
+          }
+        } catch {
+          // Fall back to standard storefrontFetch
+        }
+      }
+    }
+
+    if (!data) {
+      data = await storefrontFetch<RawCatalogData>(CATALOG_QUERY);
+    }
+
     const currencyCode = data.shop?.paymentSettings?.currencyCode || 'PKR';
 
     const collections: ShopifyCollection[] = (data.collections?.nodes ?? []).map((col) => ({
@@ -730,6 +681,12 @@ export async function fetchShopifyCatalog(force = false): Promise<CatalogSnapsho
     const products = (data.products?.nodes ?? []).map((prod) =>
       transformShopifyProduct(prod, collections, currencyCode)
     );
+
+    if (typeof window !== 'undefined') {
+      for (const prod of products.slice(0, 4)) {
+        preloadImageUrl(prod.image, 600);
+      }
+    }
 
     const snapshot: CatalogSnapshot = { products, collections, currencyCode };
     writeCachedCatalog(snapshot);
@@ -746,9 +703,8 @@ export async function fetchShopifyCatalog(force = false): Promise<CatalogSnapsho
   }
 }
 
-// Start fetching the catalog as soon as the module loads in the browser
-// so network latency overlaps with React initialization.
-if (typeof window !== 'undefined') {
+// Start fetching only if <head> prefetch wasn't already started
+if (typeof window !== 'undefined' && !(window as WindowWithPrefetch).__azveriaCatalogPrefetch) {
   void fetchShopifyCatalog().catch(() => {
     // Handled inside StoreContext on mount
   });

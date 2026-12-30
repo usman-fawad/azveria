@@ -57,7 +57,7 @@ export const ProductLooksSection: React.FC = () => {
     <section
       id="product-looks"
       aria-label="This Is How Product Looks Like"
-      className="bg-[#FAF8F3] py-11 sm:py-14 lg:py-16 border-t border-[#EAE5DC]"
+      className="bg-[#FAF8F3] py-11 sm:py-14 lg:py-16 border-t border-[#EAE5DC] defer-section"
     >
       <div className="max-w-[1240px] mx-auto px-4 sm:px-6 lg:px-10">
         <div className="text-center max-w-2xl mx-auto">
@@ -83,6 +83,7 @@ export const ProductLooksSection: React.FC = () => {
                 src={item.image}
                 alt={item.alt}
                 loading="lazy"
+                decoding="async"
                 className="w-full h-full object-cover object-center transition-transform duration-500 ease-out group-hover:scale-[1.04]"
               />
             </button>
@@ -106,6 +107,7 @@ export const ProductLooksSection: React.FC = () => {
               src={mobileLook.image}
               alt={mobileLook.alt}
               loading="lazy"
+              decoding="async"
               className="w-full h-full object-cover object-center"
             />
           </button>

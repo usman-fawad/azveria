@@ -25,10 +25,11 @@
   h1, h2, h3, .font-serif-luxury {
     font-family: 'Playfair Display', Georgia, Cambria, 'Times New Roman', serif;
   }
+}
 
-  .font-editorial {
-    font-family: 'Cormorant Garamond', Georgia, serif;
-  }
+.defer-section {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 480px;
 }
 
 @keyframes fadeSlideUp {
