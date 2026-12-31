@@ -19,6 +19,7 @@ import {
   isColorOptionName,
   resolveSelectedVariant,
 } from '../services/shopifyCart';
+import { trackMetaViewContent } from '../services/metaPixel';
 import { ProductCard } from './ProductCard';
 import { StockStatusPill } from './StockStatusPill';
 import { TrustBadgesGrid } from './TrustBadgesSection';
@@ -56,6 +57,7 @@ export const ProductDetailView: React.FC = () => {
   const lookVideoRefs = useRef<(HTMLVideoElement | null)[]>([]);
   const lookInViewRef = useRef(false);
   const needsSoundTapRef = useRef(false);
+  const lastTrackedProductIdRef = useRef<string | null>(null);
 
   useEffect(() => {
     if (product) {
@@ -65,6 +67,15 @@ export const ProductDetailView: React.FC = () => {
       setActiveMedia({ type: 'image', src: initialVariant?.image || product.image });
       needsSoundTapRef.current = false;
       setNeedsSoundTap(false);
+
+      if (lastTrackedProductIdRef.current !== product.id) {
+        lastTrackedProductIdRef.current = product.id;
+        trackMetaViewContent({
+          contentId: initialVariant?.id || product.shopifyVariantId || product.id,
+          value: initialVariant?.price ?? product.price,
+          currency: initialVariant?.currencyCode ?? product.currencyCode ?? 'PKR',
+        });
+      }
     }
   }, [product]);
 

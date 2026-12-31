@@ -20,6 +20,7 @@ import {
   type ShopifyCartData,
   type ShopifyCartLineNode,
 } from '../services/shopifyCart';
+import { trackMetaAddToCart, trackMetaPageView } from '../services/metaPixel';
 import type {
   ActivePage,
   CartItem,
@@ -376,6 +377,21 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     return () => window.removeEventListener('hashchange', handleHashChange);
   }, []);
 
+  const activeRouteKey =
+    activePage === 'product'
+      ? `product:${activeProductSlug ?? ''}`
+      : activePage === 'collection'
+        ? `collection:${selectedCollectionCategory}`
+        : activePage;
+  const lastTrackedRouteRef = useRef<string>(activeRouteKey);
+
+  useEffect(() => {
+    if (lastTrackedRouteRef.current !== activeRouteKey) {
+      lastTrackedRouteRef.current = activeRouteKey;
+      trackMetaPageView(activeRouteKey);
+    }
+  }, [activeRouteKey]);
+
   useEffect(() => {
     if (activePage === 'product' && activeProductSlug) {
       const matched = products.find((p) => p.slug === activeProductSlug);
@@ -551,6 +567,8 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
 
     const quantity = Math.max(1, options?.quantity ?? 1);
     const openDrawer = options?.openDrawer ?? true;
+    const unitPrice = chosenVariant?.price ?? product.price;
+    const itemCurrency = chosenVariant?.currencyCode ?? product.currencyCode ?? currencyCode;
     const imageUrl = options?.image ?? chosenVariant?.image ?? product.image;
     const attributes: Array<{ key: string; value: string }> = [];
     if (options?.color) {
@@ -561,6 +579,13 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         ? { merchandiseId, quantity, attributes }
         : { merchandiseId, quantity },
     ];
+
+    trackMetaAddToCart({
+      contentId: merchandiseId,
+      value: unitPrice * quantity,
+      currency: itemCurrency,
+      numItems: quantity,
+    });
 
     // Optimistic zero-latency drawer + cart preview
     setCartError(null);
