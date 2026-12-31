@@ -11,7 +11,6 @@ import {
   addShopifyCartLines,
   calculateCartPricing,
   createShopifyCart,
-  fetchShopifyCart,
   fetchShopifyCatalog,
   mapShopifyCartToItems,
   readCachedCatalog,
@@ -151,41 +150,17 @@ interface StoreContextValue {
 
 const StoreContext = createContext<StoreContextValue | undefined>(undefined);
 
-const SHOPIFY_CART_ID_KEY = 'azveria_shopify_cart_id_v1';
-const SHOPIFY_CART_SNAPSHOT_KEY = 'azveria_shopify_cart_snapshot_v1';
+const LEGACY_CART_ID_KEY = 'azveria_shopify_cart_id_v1';
+const LEGACY_CART_SNAPSHOT_KEY = 'azveria_shopify_cart_snapshot_v1';
 const WISHLIST_STORAGE_KEY = 'azveria_wishlist_v1';
 const QUANTITY_DEBOUNCE_MS = 220;
 
-function saveCartCache(cart: ShopifyCartData | null): void {
+function clearLegacyCartCache(): void {
   try {
-    if (cart?.id) {
-      localStorage.setItem(SHOPIFY_CART_ID_KEY, cart.id);
-      localStorage.setItem(SHOPIFY_CART_SNAPSHOT_KEY, JSON.stringify(cart));
-    } else {
-      localStorage.removeItem(SHOPIFY_CART_ID_KEY);
-      localStorage.removeItem(SHOPIFY_CART_SNAPSHOT_KEY);
-    }
+    localStorage.removeItem(LEGACY_CART_ID_KEY);
+    localStorage.removeItem(LEGACY_CART_SNAPSHOT_KEY);
   } catch {
-    // Ignore storage quota errors
-  }
-}
-
-function loadCartId(): string | null {
-  try {
-    return localStorage.getItem(SHOPIFY_CART_ID_KEY);
-  } catch {
-    return null;
-  }
-}
-
-function loadCartSnapshot(): ShopifyCartData | null {
-  try {
-    const raw = localStorage.getItem(SHOPIFY_CART_SNAPSHOT_KEY);
-    if (!raw) return null;
-    const parsed = JSON.parse(raw) as ShopifyCartData;
-    return parsed?.id ? parsed : null;
-  } catch {
-    return null;
+    // Ignore storage access errors
   }
 }
 
@@ -246,15 +221,16 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   const [isCatalogLoading, setIsCatalogLoading] = useState<boolean>(!initialCache);
   const [catalogError, setCatalogError] = useState<string | null>(null);
 
-  const [shopifyCart, setShopifyCart] = useState<ShopifyCartData | null>(() =>
-    loadCartSnapshot()
-  );
+  const [shopifyCart, setShopifyCart] = useState<ShopifyCartData | null>(() => {
+    clearLegacyCartCache();
+    return null;
+  });
   const [isCartMutating, setIsCartMutating] = useState<boolean>(false);
   const [mutatingLineId, setMutatingLineId] = useState<string | null>(null);
   const [cartError, setCartError] = useState<string | null>(null);
 
-  const cartIdRef = useRef<string | null>(loadCartId());
-  const confirmedCartRef = useRef<ShopifyCartData | null>(shopifyCart);
+  const cartIdRef = useRef<string | null>(null);
+  const confirmedCartRef = useRef<ShopifyCartData | null>(null);
   const pendingQtyUpdatesRef = useRef<Map<string, number>>(new Map());
   const debounceTimerRef = useRef<number | null>(null);
   const cartMutationQueueRef = useRef<Promise<ShopifyCartData | null>>(Promise.resolve(shopifyCart));
@@ -298,7 +274,6 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     confirmedCartRef.current = nextCart;
     setShopifyCart(nextCart);
     cartIdRef.current = nextCart?.id ?? null;
-    saveCartCache(nextCart);
   }, []);
 
   const enqueueCartTask = useCallback(
@@ -335,29 +310,6 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   useEffect(() => {
     void reloadCatalog(false);
   }, [reloadCatalog]);
-
-  useEffect(() => {
-    const existingCartId = cartIdRef.current;
-    if (!existingCartId) return;
-
-    let cancelled = false;
-    fetchShopifyCart(existingCartId)
-      .then((remoteCart) => {
-        if (cancelled) return;
-        if (remoteCart && remoteCart.id) {
-          syncCartState(remoteCart);
-        } else {
-          syncCartState(null);
-        }
-      })
-      .catch(() => {
-        // Keep snapshot for retry if temporary network hiccup
-      });
-
-    return () => {
-      cancelled = true;
-    };
-  }, [syncCartState]);
 
   useEffect(() => {
     try {
