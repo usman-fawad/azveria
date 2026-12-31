@@ -26,6 +26,7 @@ export interface MetaAddToCartParams {
 const DEDUPE_WINDOW_MS = 400;
 const EID_STORAGE_KEY = 'azveria_pixel_eid';
 const EM_STORAGE_KEY = 'azveria_pixel_em';
+const FBP_STORAGE_KEY = 'azveria_pixel_fbp';
 const FBC_STORAGE_KEY = 'azveria_pixel_fbc';
 const FBCLID_SESSION_KEY = 'azveria_pixel_fbclid';
 const UTMS_SESSION_KEY = 'azveria_pixel_utms';
@@ -48,13 +49,13 @@ function readCookie(name: string): string | undefined {
   }
 }
 
-function getCookieAttributes(): string {
+function getCookieAttributes(maxAgeSeconds = 31536000): string {
   if (typeof window === 'undefined') return '';
   const host = window.location.hostname;
   const isRootDomain = host === 'azveria.com' || host.endsWith('.azveria.com');
   const domainPart = isRootDomain ? '; domain=.azveria.com' : '';
   const securePart = window.location.protocol === 'https:' ? '; Secure' : '';
-  return `; path=/; max-age=31536000; SameSite=Lax${domainPart}${securePart}`;
+  return `; path=/; max-age=${maxAgeSeconds}; SameSite=Lax${domainPart}${securePart}`;
 }
 
 export function createMetaEventId(prefix: string): string {
@@ -71,10 +72,30 @@ export function getOrCreateExternalId(): string | undefined {
     if (existing) return existing;
     const generated = createMetaEventId('azv');
     window.localStorage.setItem(EID_STORAGE_KEY, generated);
-    document.cookie = `_azv_eid=${encodeURIComponent(generated)}${getCookieAttributes()}`;
+    document.cookie = `_azv_eid=${encodeURIComponent(generated)}${getCookieAttributes(31536000)}`;
     return generated;
   } catch {
     return undefined;
+  }
+}
+
+function getOrCreateFbpValue(): string | undefined {
+  if (typeof window === 'undefined') return undefined;
+  try {
+    const fromCookie = readCookie('_fbp');
+    if (fromCookie) {
+      window.localStorage.setItem(FBP_STORAGE_KEY, fromCookie);
+      return fromCookie;
+    }
+    const stored = window.localStorage.getItem(FBP_STORAGE_KEY);
+    const fbp =
+      stored ||
+      `fb.1.${Date.now()}.${Math.floor(1000000000 + Math.random() * 9000000000)}`;
+    window.localStorage.setItem(FBP_STORAGE_KEY, fbp);
+    document.cookie = `_fbp=${encodeURIComponent(fbp)}${getCookieAttributes(7776000)}`;
+    return fbp;
+  } catch {
+    return readCookie('_fbp');
   }
 }
 
@@ -98,6 +119,11 @@ function getFbcValue(): string | undefined {
   }
 }
 
+function normalizeCurrency(currency?: string): string {
+  const trimmed = (currency || 'PKR').trim().toUpperCase();
+  return trimmed || 'PKR';
+}
+
 function isLocalhost(): boolean {
   if (typeof window === 'undefined') return true;
   const host = window.location.hostname;
@@ -116,7 +142,7 @@ function sendMetaCapiEvent(params: {
     eventName: params.eventName,
     eventId: params.eventId,
     eventSourceUrl: params.eventSourceUrl || window.location.href,
-    fbp: readCookie('_fbp'),
+    fbp: getOrCreateFbpValue(),
     fbc: getFbcValue(),
     externalId: getOrCreateExternalId(),
     em: getStoredEmailHash(),
@@ -127,20 +153,23 @@ function sendMetaCapiEvent(params: {
   const jsonBody = JSON.stringify(payload);
 
   try {
-    if (typeof navigator !== 'undefined' && typeof navigator.sendBeacon === 'function') {
-      const blob = new Blob([jsonBody], { type: 'application/json' });
-      if (navigator.sendBeacon(CAPI_ENDPOINT, blob)) {
-        return;
-      }
-    }
     void fetch(CAPI_ENDPOINT, {
       method: 'POST',
+      credentials: 'same-origin',
       headers: { 'Content-Type': 'application/json' },
       body: jsonBody,
       keepalive: true,
-    }).catch(() => undefined);
+    }).catch(() => {
+      if (typeof navigator !== 'undefined' && typeof navigator.sendBeacon === 'function') {
+        const blob = new Blob([jsonBody], { type: 'application/json' });
+        navigator.sendBeacon(CAPI_ENDPOINT, blob);
+      }
+    });
   } catch {
-    // Never let analytics failure interrupt storefront interaction.
+    if (typeof navigator !== 'undefined' && typeof navigator.sendBeacon === 'function') {
+      const blob = new Blob([jsonBody], { type: 'application/json' });
+      navigator.sendBeacon(CAPI_ENDPOINT, blob);
+    }
   }
 }
 
@@ -206,8 +235,8 @@ export function appendMetaAttributionToCheckoutUrl(checkoutUrl: string): string 
 }
 
 /**
- * Mirrors the initial `<head>` PageView to `/api/meta-capi` once `_fbp` has
- * had a moment to initialize, reusing the exact same `eventId` for deduplication.
+ * Mirrors the initial `<head>` PageView to `/api/meta-capi`, reusing the exact
+ * `eventId` generated in `<head>` so Meta deduplicates Browser and Server PageViews.
  */
 export function syncInitialPageViewToCapi(): void {
   if (typeof window === 'undefined') return;
@@ -221,7 +250,7 @@ export function syncInitialPageViewToCapi(): void {
       eventId: state.eventId,
       eventSourceUrl: state.url,
     });
-  }, 350);
+  }, 50);
 }
 
 /**
@@ -259,7 +288,7 @@ export function trackMetaPageView(routeKey: string): void {
 }
 
 /**
- * Fires Meta Pixel + CAPI `ViewContent` on Product Detail Page load.
+ * Fires Meta Pixel + CAPI `ViewContent` when a product view loads.
  */
 export function trackMetaViewContent({
   contentId,
@@ -282,7 +311,7 @@ export function trackMetaViewContent({
     content_ids: [numericId],
     content_type: 'product',
     value: Number.isFinite(value) ? Number(value) : 0,
-    currency: currency || 'PKR',
+    currency: normalizeCurrency(currency),
   };
 
   if (typeof window.fbq === 'function') {
@@ -296,7 +325,7 @@ export function trackMetaViewContent({
 }
 
 /**
- * Fires Meta Pixel + CAPI `AddToCart` when a user adds an item to the cart.
+ * Fires Meta Pixel + CAPI `AddToCart` when a user clicks Add to Bag / Cart.
  */
 export function trackMetaAddToCart({
   contentId,
@@ -313,7 +342,7 @@ export function trackMetaAddToCart({
     content_ids: [numericId],
     content_type: 'product',
     value: Number.isFinite(value) ? Number(value) : 0,
-    currency: currency || 'PKR',
+    currency: normalizeCurrency(currency),
     num_items: Math.max(1, Math.floor(numItems)),
   };
 

@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { Heart, Loader2, Play, ShoppingBag, Star, X } from 'lucide-react';
 import { useStore } from '../context/StoreContext';
 import {
@@ -10,6 +10,7 @@ import {
   isColorOptionName,
   resolveSelectedVariant,
 } from '../services/shopifyCart';
+import { trackMetaViewContent } from '../services/metaPixel';
 import { StockStatusPill } from './StockStatusPill';
 
 export const QuickViewModal: React.FC = () => {
@@ -26,6 +27,7 @@ export const QuickViewModal: React.FC = () => {
 
   const [selectedOptions, setSelectedOptions] = useState<Record<string, string>>({});
   const [previewImage, setPreviewImage] = useState<string>('');
+  const lastTrackedProductIdRef = useRef<string | null>(null);
 
   useEffect(() => {
     if (quickViewProduct) {
@@ -33,6 +35,17 @@ export const QuickViewModal: React.FC = () => {
       setSelectedOptions(initialOpts);
       const initialVariant = resolveSelectedVariant(quickViewProduct, initialOpts);
       setPreviewImage(initialVariant?.image || quickViewProduct.image);
+
+      if (lastTrackedProductIdRef.current !== quickViewProduct.id) {
+        lastTrackedProductIdRef.current = quickViewProduct.id;
+        trackMetaViewContent({
+          contentId: initialVariant?.id || quickViewProduct.shopifyVariantId || quickViewProduct.id,
+          value: initialVariant?.price ?? quickViewProduct.price,
+          currency: initialVariant?.currencyCode ?? quickViewProduct.currencyCode ?? 'PKR',
+        });
+      }
+    } else {
+      lastTrackedProductIdRef.current = null;
     }
   }, [quickViewProduct]);
 

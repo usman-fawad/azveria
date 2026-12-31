@@ -58,6 +58,16 @@
           var isRootDom = location.hostname === 'azveria.com' || location.hostname.endsWith('.azveria.com');
           var domAttr = isRootDom ? '; domain=.azveria.com' : '';
           var secAttr = location.protocol === 'https:' ? '; Secure' : '';
+          var ckFbp = document.cookie.match(/(?:^|;\s*)_fbp=([^;]+)/);
+          var fbpVal = ckFbp ? decodeURIComponent(ckFbp[1]) : localStorage.getItem('azveria_pixel_fbp');
+          if (!fbpVal) {
+            fbpVal = 'fb.1.' + Date.now() + '.' + Math.floor(1000000000 + Math.random() * 9000000000);
+          }
+          localStorage.setItem('azveria_pixel_fbp', fbpVal);
+          if (!ckFbp) {
+            document.cookie = '_fbp=' + encodeURIComponent(fbpVal) + '; path=/; max-age=7776000; SameSite=Lax' + domAttr + secAttr;
+          }
+
           var ckMatch = document.cookie.match(/(?:^|;\s*)_azv_eid=([^;]+)/);
           var eid = ckMatch ? decodeURIComponent(ckMatch[1]) : localStorage.getItem('azveria_pixel_eid');
           if (!eid) {

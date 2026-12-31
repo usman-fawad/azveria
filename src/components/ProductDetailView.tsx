@@ -76,6 +76,8 @@ export const ProductDetailView: React.FC = () => {
           currency: initialVariant?.currencyCode ?? product.currencyCode ?? 'PKR',
         });
       }
+    } else {
+      lastTrackedProductIdRef.current = null;
     }
   }, [product]);
 

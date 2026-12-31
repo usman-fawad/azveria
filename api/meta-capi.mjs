@@ -37,7 +37,6 @@ function normalizeAndHash(value, mode = 'default') {
   if (SHA256_HEX_RE.test(trimmed)) return trimmed;
 
   if (mode === 'geo') {
-    // Meta CAPI requires lowercase city/state without spaces or punctuation
     const cleaned = trimmed.replace(/[^\p{L}\p{N}]/gu, '');
     return cleaned ? sha256(cleaned) : undefined;
   }
@@ -51,16 +50,72 @@ function getHeader(req, name) {
   return typeof raw === 'string' ? raw : '';
 }
 
-function parseBody(req) {
-  if (!req.body) return {};
-  if (typeof req.body === 'string') {
+async function parseBody(req) {
+  if (req.body !== undefined && req.body !== null) {
+    if (Buffer.isBuffer(req.body)) {
+      try {
+        return JSON.parse(req.body.toString('utf8'));
+      } catch {
+        return {};
+      }
+    }
+    if (typeof req.body === 'string') {
+      try {
+        return JSON.parse(req.body);
+      } catch {
+        return {};
+      }
+    }
+    if (typeof req.body === 'object') {
+      return req.body;
+    }
+  }
+
+  if (req && typeof req[Symbol.asyncIterator] === 'function') {
     try {
-      return JSON.parse(req.body);
+      const chunks = [];
+      for await (const chunk of req) {
+        chunks.push(typeof chunk === 'string' ? Buffer.from(chunk) : chunk);
+      }
+      const raw = Buffer.concat(chunks).toString('utf8').trim();
+      return raw ? JSON.parse(raw) : {};
     } catch {
       return {};
     }
   }
-  return typeof req.body === 'object' ? req.body : {};
+
+  return {};
+}
+
+function normalizeCustomData(eventName, rawCustomData) {
+  if (eventName === 'PageView') return undefined;
+  if (!rawCustomData || typeof rawCustomData !== 'object') return undefined;
+
+  const contentIds = Array.isArray(rawCustomData.content_ids)
+    ? rawCustomData.content_ids.map((id) => String(id).trim()).filter(Boolean)
+    : [];
+  const valueNum = Number(rawCustomData.value);
+  const currency =
+    typeof rawCustomData.currency === 'string' && rawCustomData.currency.trim()
+      ? rawCustomData.currency.trim().toUpperCase()
+      : 'PKR';
+
+  const normalized = {
+    ...(contentIds.length > 0 ? { content_ids: contentIds } : {}),
+    content_type:
+      typeof rawCustomData.content_type === 'string' && rawCustomData.content_type.trim()
+        ? rawCustomData.content_type.trim()
+        : 'product',
+    value: Number.isFinite(valueNum) ? valueNum : 0,
+    currency,
+  };
+
+  if (eventName === 'AddToCart') {
+    const numItems = Number(rawCustomData.num_items);
+    normalized.num_items = Number.isFinite(numItems) && numItems > 0 ? Math.floor(numItems) : 1;
+  }
+
+  return normalized;
 }
 
 export default async function handler(req, res) {
@@ -71,11 +126,10 @@ export default async function handler(req, res) {
 
   const accessToken = (process.env.META_CAPI_ACCESS_TOKEN || '').trim();
   if (!accessToken) {
-    // Safe no-op until META_CAPI_ACCESS_TOKEN is configured in Vercel Environment Variables.
     return res.status(200).json({ ok: false, skipped: 'META_CAPI_ACCESS_TOKEN not configured' });
   }
 
-  const body = parseBody(req);
+  const body = await parseBody(req);
   const eventName = typeof body.eventName === 'string' ? body.eventName.trim() : '';
   const eventId = typeof body.eventId === 'string' ? body.eventId.trim() : '';
 
@@ -88,7 +142,7 @@ export default async function handler(req, res) {
   const testEventCode = (process.env.META_TEST_EVENT_CODE || '').trim();
 
   const cookies = parseCookies(getHeader(req, 'cookie'));
-  const forwardedFor = getHeader(req, 'x-forwarded-for');
+  const forwardedFor = getHeader(req, 'x-vercel-forwarded-for') || getHeader(req, 'x-forwarded-for');
   const clientIp =
     forwardedFor.split(',')[0]?.trim() ||
     getHeader(req, 'x-real-ip').trim() ||
@@ -99,12 +153,12 @@ export default async function handler(req, res) {
     (typeof body.userAgent === 'string' ? body.userAgent.trim() : '');
 
   const fbp =
-    (typeof body.fbp === 'string' && body.fbp.trim()) ||
     cookies._fbp ||
+    (typeof body.fbp === 'string' && body.fbp.trim()) ||
     undefined;
   const fbc =
-    (typeof body.fbc === 'string' && body.fbc.trim()) ||
     cookies._fbc ||
+    (typeof body.fbc === 'string' && body.fbc.trim()) ||
     undefined;
 
   const externalIdHash = normalizeAndHash(
@@ -143,8 +197,9 @@ export default async function handler(req, res) {
     user_data: userData,
   };
 
-  if (body.customData && typeof body.customData === 'object') {
-    eventPayload.custom_data = body.customData;
+  const customData = normalizeCustomData(eventName, body.customData);
+  if (customData) {
+    eventPayload.custom_data = customData;
   }
 
   const graphPayload = {
