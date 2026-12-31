@@ -3,6 +3,7 @@ import { Check, ChevronUp, Mail } from 'lucide-react';
 import { useStore } from '../context/StoreContext';
 import { BrandMark } from './BrandMark';
 import { PaymentMethodLogos } from './PaymentMethodLogos';
+import { setPixelEmailForMatching } from '../services/metaPixel';
 
 export const Footer: React.FC = () => {
   const {
@@ -28,6 +29,7 @@ export const Footer: React.FC = () => {
     setError('');
     setSubscribed(true);
     setEmail('');
+    void setPixelEmailForMatching(trimmed);
     showToast('Welcome to the AZVERIA Inner Circle.');
   };
 

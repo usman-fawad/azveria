@@ -53,8 +53,55 @@
       if (!window.__azveriaPixelInitialized) {
         window.__azveriaPixelInitialized = true;
         fbq.disablePushState = true;
-        fbq('init', '1941465990629955');
-        fbq('track', 'PageView');
+        var userData = {};
+        try {
+          var isRootDom = location.hostname === 'azveria.com' || location.hostname.endsWith('.azveria.com');
+          var domAttr = isRootDom ? '; domain=.azveria.com' : '';
+          var secAttr = location.protocol === 'https:' ? '; Secure' : '';
+          var ckMatch = document.cookie.match(/(?:^|;\s*)_azv_eid=([^;]+)/);
+          var eid = ckMatch ? decodeURIComponent(ckMatch[1]) : localStorage.getItem('azveria_pixel_eid');
+          if (!eid) {
+            eid = (typeof crypto !== 'undefined' && crypto.randomUUID)
+              ? 'azv_' + crypto.randomUUID().toLowerCase()
+              : 'azv_' + Date.now().toString(36) + '_' + Math.random().toString(36).slice(2, 10);
+          }
+          localStorage.setItem('azveria_pixel_eid', eid);
+          document.cookie = '_azv_eid=' + encodeURIComponent(eid) + '; path=/; max-age=31536000; SameSite=Lax' + domAttr + secAttr;
+          userData.external_id = eid;
+
+          var savedEm = localStorage.getItem('azveria_pixel_em');
+          if (savedEm) userData.em = savedEm;
+
+          var params = new URLSearchParams(location.search);
+          var fbclid = params.get('fbclid');
+          if (fbclid) {
+            var fbcVal = 'fb.1.' + Date.now() + '.' + fbclid;
+            document.cookie = '_fbc=' + fbcVal + '; path=/; max-age=7776000; SameSite=Lax' + domAttr + secAttr;
+            try {
+              sessionStorage.setItem('azveria_pixel_fbclid', fbclid);
+              localStorage.setItem('azveria_pixel_fbc', fbcVal);
+            } catch (e) {}
+          }
+          var utmKeys = ['utm_source', 'utm_medium', 'utm_campaign', 'utm_content', 'utm_term'];
+          var utmMap = {};
+          var hasUtm = false;
+          for (var ui = 0; ui < utmKeys.length; ui++) {
+            var uv = params.get(utmKeys[ui]);
+            if (uv) { utmMap[utmKeys[ui]] = uv; hasUtm = true; }
+          }
+          if (hasUtm) {
+            try { sessionStorage.setItem('azveria_pixel_utms', JSON.stringify(utmMap)); } catch (e) {}
+          }
+        } catch (e) {}
+
+        var pvEventId = 'azv_pv_' + Date.now().toString(36) + '_' + Math.random().toString(36).slice(2, 8);
+        window.__azveriaInitialPageView = {
+          eventId: pvEventId,
+          url: location.href,
+          capiSent: false
+        };
+        fbq('init', '1941465990629955', userData);
+        fbq('track', 'PageView', {}, { eventID: pvEventId });
       }
     </script>
     <!-- End Meta Pixel Code -->

@@ -9,6 +9,7 @@ import {
 } from 'lucide-react';
 import { useStore } from '../context/StoreContext';
 import { formatPrice, getOptimizedShopifyImageUrl } from '../services/shopifyCart';
+import { appendMetaAttributionToCheckoutUrl } from '../services/metaPixel';
 import { TrustBadgesGrid } from './TrustBadgesSection';
 import { PaymentMethodLogos } from './PaymentMethodLogos';
 
@@ -69,7 +70,7 @@ export const CartDrawer: React.FC = () => {
     setIsRedirecting(true);
     const liveCheckoutUrl = await flushPendingCartAndGetCheckoutUrl();
     if (liveCheckoutUrl && liveCheckoutUrl.startsWith('https://')) {
-      window.location.assign(liveCheckoutUrl);
+      window.location.assign(appendMetaAttributionToCheckoutUrl(liveCheckoutUrl));
     } else {
       setIsRedirecting(false);
     }

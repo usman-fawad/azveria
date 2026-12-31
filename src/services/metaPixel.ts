@@ -2,6 +2,11 @@ declare global {
   interface Window {
     fbq?: ((...args: unknown[]) => void) & { disablePushState?: boolean };
     __azveriaPixelInitialized?: boolean;
+    __azveriaInitialPageView?: {
+      eventId: string;
+      url: string;
+      capiSent: boolean;
+    };
   }
 }
 
@@ -19,10 +24,205 @@ export interface MetaAddToCartParams {
 }
 
 const DEDUPE_WINDOW_MS = 400;
+const EID_STORAGE_KEY = 'azveria_pixel_eid';
+const EM_STORAGE_KEY = 'azveria_pixel_em';
+const FBC_STORAGE_KEY = 'azveria_pixel_fbc';
+const FBCLID_SESSION_KEY = 'azveria_pixel_fbclid';
+const UTMS_SESSION_KEY = 'azveria_pixel_utms';
+const CAPI_ENDPOINT = '/api/meta-capi';
+
 let lastPageViewKey = '';
 let lastPageViewAt = 0;
 let lastViewContentKey = '';
 let lastViewContentAt = 0;
+
+function readCookie(name: string): string | undefined {
+  if (typeof document === 'undefined') return undefined;
+  const escaped = name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const match = document.cookie.match(new RegExp(`(?:^|;\\s*)${escaped}=([^;]+)`));
+  if (!match?.[1]) return undefined;
+  try {
+    return decodeURIComponent(match[1]);
+  } catch {
+    return match[1];
+  }
+}
+
+function getCookieAttributes(): string {
+  if (typeof window === 'undefined') return '';
+  const host = window.location.hostname;
+  const isRootDomain = host === 'azveria.com' || host.endsWith('.azveria.com');
+  const domainPart = isRootDomain ? '; domain=.azveria.com' : '';
+  const securePart = window.location.protocol === 'https:' ? '; Secure' : '';
+  return `; path=/; max-age=31536000; SameSite=Lax${domainPart}${securePart}`;
+}
+
+export function createMetaEventId(prefix: string): string {
+  if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
+    return `${prefix}_${crypto.randomUUID().toLowerCase()}`;
+  }
+  return `${prefix}_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 10)}`;
+}
+
+export function getOrCreateExternalId(): string | undefined {
+  if (typeof window === 'undefined') return undefined;
+  try {
+    const existing = readCookie('_azv_eid') || window.localStorage.getItem(EID_STORAGE_KEY);
+    if (existing) return existing;
+    const generated = createMetaEventId('azv');
+    window.localStorage.setItem(EID_STORAGE_KEY, generated);
+    document.cookie = `_azv_eid=${encodeURIComponent(generated)}${getCookieAttributes()}`;
+    return generated;
+  } catch {
+    return undefined;
+  }
+}
+
+function getStoredEmailHash(): string | undefined {
+  if (typeof window === 'undefined') return undefined;
+  try {
+    return window.localStorage.getItem(EM_STORAGE_KEY) || undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+function getFbcValue(): string | undefined {
+  const fromCookie = readCookie('_fbc');
+  if (fromCookie) return fromCookie;
+  if (typeof window === 'undefined') return undefined;
+  try {
+    return window.localStorage.getItem(FBC_STORAGE_KEY) || undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+function isLocalhost(): boolean {
+  if (typeof window === 'undefined') return true;
+  const host = window.location.hostname;
+  return host === 'localhost' || host === '127.0.0.1';
+}
+
+function sendMetaCapiEvent(params: {
+  eventName: 'PageView' | 'ViewContent' | 'AddToCart';
+  eventId: string;
+  eventSourceUrl?: string;
+  customData?: Record<string, unknown>;
+}): void {
+  if (typeof window === 'undefined' || isLocalhost()) return;
+
+  const payload = {
+    eventName: params.eventName,
+    eventId: params.eventId,
+    eventSourceUrl: params.eventSourceUrl || window.location.href,
+    fbp: readCookie('_fbp'),
+    fbc: getFbcValue(),
+    externalId: getOrCreateExternalId(),
+    em: getStoredEmailHash(),
+    userAgent: typeof navigator !== 'undefined' ? navigator.userAgent : undefined,
+    customData: params.customData,
+  };
+
+  const jsonBody = JSON.stringify(payload);
+
+  try {
+    if (typeof navigator !== 'undefined' && typeof navigator.sendBeacon === 'function') {
+      const blob = new Blob([jsonBody], { type: 'application/json' });
+      if (navigator.sendBeacon(CAPI_ENDPOINT, blob)) {
+        return;
+      }
+    }
+    void fetch(CAPI_ENDPOINT, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: jsonBody,
+      keepalive: true,
+    }).catch(() => undefined);
+  } catch {
+    // Never let analytics failure interrupt storefront interaction.
+  }
+}
+
+/**
+ * Normalizes and SHA-256 hashes a newsletter/customer email in the browser
+ * so future Pixel inits and CAPI events carry `em` without storing plaintext PII.
+ */
+export async function setPixelEmailForMatching(rawEmail: string): Promise<void> {
+  if (typeof window === 'undefined') return;
+  const normalized = rawEmail.trim().toLowerCase();
+  if (!normalized) return;
+
+  try {
+    if (window.crypto?.subtle) {
+      const bytes = new TextEncoder().encode(normalized);
+      const digest = await window.crypto.subtle.digest('SHA-256', bytes);
+      const hex = Array.from(new Uint8Array(digest))
+        .map((b) => b.toString(16).padStart(2, '0'))
+        .join('');
+      window.localStorage.setItem(EM_STORAGE_KEY, hex);
+    }
+  } catch {
+    // Ignore storage or SubtleCrypto availability failures.
+  }
+}
+
+/**
+ * Preserves landing ad-click attribution (`fbclid` & UTM query params)
+ * across the redirect from azveria.com into Shopify Checkout.
+ */
+export function appendMetaAttributionToCheckoutUrl(checkoutUrl: string): string {
+  if (typeof window === 'undefined') return checkoutUrl;
+  try {
+    const target = new URL(checkoutUrl);
+    const currentParams = new URLSearchParams(window.location.search);
+    const fbclid =
+      currentParams.get('fbclid') || window.sessionStorage.getItem(FBCLID_SESSION_KEY);
+    if (fbclid && !target.searchParams.has('fbclid')) {
+      target.searchParams.set('fbclid', fbclid);
+    }
+
+    const rawUtms = window.sessionStorage.getItem(UTMS_SESSION_KEY);
+    if (rawUtms) {
+      const utmMap = JSON.parse(rawUtms) as Record<string, string>;
+      for (const [k, v] of Object.entries(utmMap)) {
+        if (v && !target.searchParams.has(k)) {
+          target.searchParams.set(k, v);
+        }
+      }
+    }
+
+    for (const key of ['utm_source', 'utm_medium', 'utm_campaign', 'utm_content', 'utm_term']) {
+      const val = currentParams.get(key);
+      if (val && !target.searchParams.has(key)) {
+        target.searchParams.set(key, val);
+      }
+    }
+
+    return target.toString();
+  } catch {
+    return checkoutUrl;
+  }
+}
+
+/**
+ * Mirrors the initial `<head>` PageView to `/api/meta-capi` once `_fbp` has
+ * had a moment to initialize, reusing the exact same `eventId` for deduplication.
+ */
+export function syncInitialPageViewToCapi(): void {
+  if (typeof window === 'undefined') return;
+  const state = window.__azveriaInitialPageView;
+  if (!state || state.capiSent) return;
+  state.capiSent = true;
+
+  window.setTimeout(() => {
+    sendMetaCapiEvent({
+      eventName: 'PageView',
+      eventId: state.eventId,
+      eventSourceUrl: state.url,
+    });
+  }, 350);
+}
 
 /**
  * Converts a Shopify GraphQL GID (e.g. `gid://shopify/ProductVariant/51755669094497`)
@@ -36,29 +236,37 @@ export function extractShopifyNumericId(gidOrId: string): string {
 }
 
 /**
- * Fires a single Meta Pixel `PageView` for SPA route changes while
- * deduplicating rapid React StrictMode double-effects.
+ * Fires a single deduplicated Meta Pixel + CAPI `PageView` for SPA route changes
+ * while filtering out rapid React StrictMode double-effects.
  */
 export function trackMetaPageView(routeKey: string): void {
-  if (typeof window === 'undefined' || typeof window.fbq !== 'function') return;
+  if (typeof window === 'undefined') return;
   const now = Date.now();
   if (routeKey === lastPageViewKey && now - lastPageViewAt < DEDUPE_WINDOW_MS) {
     return;
   }
   lastPageViewKey = routeKey;
   lastPageViewAt = now;
-  window.fbq('track', 'PageView');
+
+  const eventId = createMetaEventId('azv_pv');
+  if (typeof window.fbq === 'function') {
+    window.fbq('track', 'PageView', {}, { eventID: eventId });
+  }
+  sendMetaCapiEvent({
+    eventName: 'PageView',
+    eventId,
+  });
 }
 
 /**
- * Fires Meta Pixel `ViewContent` on Product Detail Page load.
+ * Fires Meta Pixel + CAPI `ViewContent` on Product Detail Page load.
  */
 export function trackMetaViewContent({
   contentId,
   value,
   currency,
 }: MetaViewContentParams): void {
-  if (typeof window === 'undefined' || typeof window.fbq !== 'function') return;
+  if (typeof window === 'undefined') return;
   const numericId = extractShopifyNumericId(contentId);
   if (!numericId) return;
 
@@ -69,16 +277,26 @@ export function trackMetaViewContent({
   lastViewContentKey = numericId;
   lastViewContentAt = now;
 
-  window.fbq('track', 'ViewContent', {
+  const eventId = createMetaEventId('azv_vc');
+  const customData = {
     content_ids: [numericId],
     content_type: 'product',
     value: Number.isFinite(value) ? Number(value) : 0,
     currency: currency || 'PKR',
+  };
+
+  if (typeof window.fbq === 'function') {
+    window.fbq('track', 'ViewContent', customData, { eventID: eventId });
+  }
+  sendMetaCapiEvent({
+    eventName: 'ViewContent',
+    eventId,
+    customData,
   });
 }
 
 /**
- * Fires Meta Pixel `AddToCart` when a user adds an item to the cart.
+ * Fires Meta Pixel + CAPI `AddToCart` when a user adds an item to the cart.
  */
 export function trackMetaAddToCart({
   contentId,
@@ -86,15 +304,25 @@ export function trackMetaAddToCart({
   currency,
   numItems,
 }: MetaAddToCartParams): void {
-  if (typeof window === 'undefined' || typeof window.fbq !== 'function') return;
+  if (typeof window === 'undefined') return;
   const numericId = extractShopifyNumericId(contentId);
   if (!numericId) return;
 
-  window.fbq('track', 'AddToCart', {
+  const eventId = createMetaEventId('azv_atc');
+  const customData = {
     content_ids: [numericId],
     content_type: 'product',
     value: Number.isFinite(value) ? Number(value) : 0,
     currency: currency || 'PKR',
     num_items: Math.max(1, Math.floor(numItems)),
+  };
+
+  if (typeof window.fbq === 'function') {
+    window.fbq('track', 'AddToCart', customData, { eventID: eventId });
+  }
+  sendMetaCapiEvent({
+    eventName: 'AddToCart',
+    eventId,
+    customData,
   });
 }

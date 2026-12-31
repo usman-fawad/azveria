@@ -20,7 +20,11 @@ import {
   type ShopifyCartData,
   type ShopifyCartLineNode,
 } from '../services/shopifyCart';
-import { trackMetaAddToCart, trackMetaPageView } from '../services/metaPixel';
+import {
+  syncInitialPageViewToCapi,
+  trackMetaAddToCart,
+  trackMetaPageView,
+} from '../services/metaPixel';
 import type {
   ActivePage,
   CartItem,
@@ -384,6 +388,10 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         ? `collection:${selectedCollectionCategory}`
         : activePage;
   const lastTrackedRouteRef = useRef<string>(activeRouteKey);
+
+  useEffect(() => {
+    syncInitialPageViewToCapi();
+  }, []);
 
   useEffect(() => {
     if (lastTrackedRouteRef.current !== activeRouteKey) {
