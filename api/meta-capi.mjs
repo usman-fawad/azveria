@@ -173,6 +173,12 @@ export default async function handler(req, res) {
     decodeSafe(getHeader(req, 'x-vercel-ip-country-region')),
     'geo'
   );
+  const rawPostal = decodeSafe(getHeader(req, 'x-vercel-ip-postal-code')).trim().toLowerCase();
+  const normalizedPostal =
+    rawCountry === 'us'
+      ? rawPostal.split('-')[0].replace(/[^\p{L}\p{N}]/gu, '')
+      : rawPostal.replace(/[^\p{L}\p{N}]/gu, '');
+  const zipHash = normalizedPostal ? sha256(normalizedPostal) : undefined;
 
   const userData = {};
   if (clientIp) userData.client_ip_address = clientIp;
@@ -184,6 +190,7 @@ export default async function handler(req, res) {
   if (countryHash) userData.country = [countryHash];
   if (cityHash) userData.ct = [cityHash];
   if (stateHash) userData.st = [stateHash];
+  if (zipHash) userData.zp = [zipHash];
 
   const eventPayload = {
     event_name: eventName,
