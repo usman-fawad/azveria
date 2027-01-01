@@ -8,14 +8,16 @@ import { HeroSection } from './components/HeroSection';
 import { ProductLooksSection } from './components/ProductLooksSection';
 import { TrustBadgesSection } from './components/TrustBadgesSection';
 import { StoreProvider, useStore } from './context/StoreContext';
-
-const loadAboutUsPage = () => import('./components/AboutUsPage');
-const loadCatalogPageView = () => import('./components/CatalogPageView');
-const loadProductDetailView = () => import('./components/ProductDetailView');
-const loadQuickViewModal = () => import('./components/QuickViewModal');
-const loadSearchOverlay = () => import('./components/SearchOverlay');
-const loadSupportInfoModal = () => import('./components/SupportInfoModal');
-const loadWishlistDrawer = () => import('./components/WishlistDrawer');
+import {
+  loadAboutUsPage,
+  loadCatalogPageView,
+  loadProductDetailView,
+  loadQuickViewModal,
+  loadSearchOverlay,
+  loadSupportInfoModal,
+  loadWishlistDrawer,
+  prefetchPrimaryRouteChunks,
+} from './services/routePrefetch';
 
 const AboutUsPage = lazy(() =>
   loadAboutUsPage().then((m) => ({ default: m.AboutUsPage }))
@@ -51,20 +53,15 @@ const StorefrontContent: React.FC = () => {
   } = useStore();
 
   useEffect(() => {
-    const prefetchSecondaryRoutes = () => {
-      void loadProductDetailView();
-      void loadCatalogPageView();
-      void loadQuickViewModal();
-    };
     const w = window as Window & {
-      requestIdleCallback?: (cb: () => void) => number;
+      requestIdleCallback?: (cb: () => void, opts?: { timeout: number }) => number;
       cancelIdleCallback?: (id: number) => void;
     };
     if (typeof w.requestIdleCallback === 'function') {
-      const idleId = w.requestIdleCallback(prefetchSecondaryRoutes);
+      const idleId = w.requestIdleCallback(prefetchPrimaryRouteChunks, { timeout: 400 });
       return () => w.cancelIdleCallback?.(idleId);
     }
-    const timer = window.setTimeout(prefetchSecondaryRoutes, 600);
+    const timer = window.setTimeout(prefetchPrimaryRouteChunks, 250);
     return () => window.clearTimeout(timer);
   }, []);
 

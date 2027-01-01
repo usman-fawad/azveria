@@ -17,7 +17,7 @@ export const HeroSection: React.FC<HeroSectionProps> = ({ onExploreCollection })
         src="/images/hero/azveria-hero.webp?v=3"
         alt="Romantic couple holding hands over champagne silk fabric, featuring the pink Tulip Bracelet"
         className="absolute inset-0 w-full h-full object-cover object-[60%_45%] md:object-[54%_45%]"
-        decoding="async"
+        decoding="sync"
         fetchPriority="high"
       />
 

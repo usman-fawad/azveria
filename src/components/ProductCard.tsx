@@ -7,6 +7,7 @@ import {
   getShopifyImageSrcSet,
   preloadProductMedia,
 } from '../services/shopifyCart';
+import { prefetchPrimaryRouteChunks } from '../services/routePrefetch';
 import type { Product } from '../types/store';
 
 interface ProductCardProps {
@@ -37,8 +38,14 @@ export const ProductCard: React.FC<ProductCardProps> = ({ product, priority = fa
 
   return (
     <article
-      onMouseEnter={() => preloadProductMedia(product)}
-      onTouchStart={() => preloadProductMedia(product)}
+      onMouseEnter={() => {
+        prefetchPrimaryRouteChunks();
+        preloadProductMedia(product);
+      }}
+      onTouchStart={() => {
+        prefetchPrimaryRouteChunks();
+        preloadProductMedia(product);
+      }}
       className={`bg-white rounded-lg overflow-hidden flex flex-col transition-all duration-300 group ${
         isOutOfStock
           ? 'border border-[#E5DFD3] opacity-75'

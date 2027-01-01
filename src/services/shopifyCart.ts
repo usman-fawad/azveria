@@ -148,7 +148,7 @@ const CART_FIELDS_FRAGMENT = `
         currencyCode
       }
     }
-    lines(first: 50) {
+    lines(first: 25) {
       nodes {
         id
         quantity
@@ -181,7 +181,6 @@ const CART_FIELDS_FRAGMENT = `
             }
             image {
               url
-              altText
             }
             selectedOptions {
               name
@@ -193,7 +192,6 @@ const CART_FIELDS_FRAGMENT = `
               handle
               featuredImage {
                 url
-                altText
               }
             }
           }
@@ -290,6 +288,29 @@ const COLOR_HEX_MAP: Record<string, string> = {
 };
 
 const preloadedImageUrls = new Set<string>();
+const warmedOrigins = new Set<string>();
+
+/**
+ * Opens an early DNS + TLS connection to external origins (e.g. checkout.azveria.com)
+ * without sending an HTTP request that could prematurely trigger third-party pixels.
+ */
+export function warmOrigin(urlOrOrigin: string): void {
+  if (typeof document === 'undefined' || !urlOrOrigin) return;
+  try {
+    const origin = new URL(urlOrOrigin).origin;
+    if (warmedOrigins.has(origin)) return;
+    warmedOrigins.add(origin);
+    if (!document.querySelector(`link[rel="preconnect"][href="${origin}"]`)) {
+      const link = document.createElement('link');
+      link.rel = 'preconnect';
+      link.href = origin;
+      link.crossOrigin = 'anonymous';
+      document.head.appendChild(link);
+    }
+  } catch {
+    // Ignore invalid URL
+  }
+}
 
 /**
  * Resizes Shopify CDN image URLs using `?width=` so the CDN automatically

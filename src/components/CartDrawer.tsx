@@ -8,7 +8,7 @@ import {
   X,
 } from 'lucide-react';
 import { useStore } from '../context/StoreContext';
-import { formatPrice, getOptimizedShopifyImageUrl } from '../services/shopifyCart';
+import { formatPrice, getOptimizedShopifyImageUrl, warmOrigin } from '../services/shopifyCart';
 import { appendMetaAttributionToCheckoutUrl } from '../services/metaPixel';
 import { TrustBadgesGrid } from './TrustBadgesSection';
 import { PaymentMethodLogos } from './PaymentMethodLogos';
@@ -28,6 +28,8 @@ export const CartDrawer: React.FC = () => {
     updateQuantity,
     removeFromCart,
     flushPendingCartAndGetCheckoutUrl,
+    getFastCheckoutUrl,
+    prepareCheckout,
   } = useStore();
 
   const [isRedirecting, setIsRedirecting] = useState(false);
@@ -40,19 +42,8 @@ export const CartDrawer: React.FC = () => {
   }, [isCartOpen, clearCartError]);
 
   useEffect(() => {
-    if (!isCartOpen || !checkoutUrl) return;
-    try {
-      const origin = new URL(checkoutUrl).origin;
-      if (!document.querySelector(`link[rel="preconnect"][href="${origin}"]`)) {
-        const link = document.createElement('link');
-        link.rel = 'preconnect';
-        link.href = origin;
-        link.crossOrigin = 'anonymous';
-        document.head.appendChild(link);
-      }
-    } catch {
-      // Ignore invalid URL
-    }
+    if (!isCartOpen) return;
+    warmOrigin(checkoutUrl || 'https://checkout.azveria.com');
   }, [isCartOpen, checkoutUrl]);
 
   if (!isCartOpen) return null;
@@ -67,6 +58,14 @@ export const CartDrawer: React.FC = () => {
 
   const handleProceedToCheckout = async () => {
     if (isRedirecting || cart.length === 0) return;
+
+    const fastCheckoutUrl = getFastCheckoutUrl();
+    if (fastCheckoutUrl && fastCheckoutUrl.startsWith('https://')) {
+      setIsRedirecting(true);
+      window.location.assign(appendMetaAttributionToCheckoutUrl(fastCheckoutUrl));
+      return;
+    }
+
     setIsRedirecting(true);
     const liveCheckoutUrl = await flushPendingCartAndGetCheckoutUrl();
     if (liveCheckoutUrl && liveCheckoutUrl.startsWith('https://')) {
@@ -262,6 +261,9 @@ export const CartDrawer: React.FC = () => {
               <button
                 type="button"
                 disabled={isRedirecting}
+                onMouseEnter={prepareCheckout}
+                onFocus={prepareCheckout}
+                onPointerDown={prepareCheckout}
                 onClick={() => void handleProceedToCheckout()}
                 className={`w-full h-12 text-white text-[13.5px] font-medium tracking-wide rounded-[4px] transition-colors flex items-center justify-center gap-2 ${
                   isRedirecting

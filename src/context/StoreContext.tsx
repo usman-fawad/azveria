@@ -16,6 +16,7 @@ import {
   readCachedCatalog,
   removeShopifyCartLines,
   updateShopifyCartLines,
+  warmOrigin,
   type ShopifyCartData,
   type ShopifyCartLineNode,
 } from '../services/shopifyCart';
@@ -142,6 +143,8 @@ interface StoreContextValue {
   updateQuantity: (lineId: string, delta: number) => Promise<void>;
   removeFromCart: (lineId: string) => Promise<void>;
   flushPendingCartAndGetCheckoutUrl: () => Promise<string | null>;
+  getFastCheckoutUrl: () => string | null;
+  prepareCheckout: () => void;
   clearCart: () => void;
   toggleWishlist: (productId: string, productName?: string) => void;
   isWishlisted: (productId: string) => boolean;
@@ -153,7 +156,8 @@ const StoreContext = createContext<StoreContextValue | undefined>(undefined);
 const LEGACY_CART_ID_KEY = 'azveria_shopify_cart_id_v1';
 const LEGACY_CART_SNAPSHOT_KEY = 'azveria_shopify_cart_snapshot_v1';
 const WISHLIST_STORAGE_KEY = 'azveria_wishlist_v1';
-const QUANTITY_DEBOUNCE_MS = 220;
+const QUANTITY_DEBOUNCE_MS = 120;
+const CHECKOUT_ORIGIN = 'https://checkout.azveria.com';
 
 function clearLegacyCartCache(): void {
   try {
@@ -234,6 +238,7 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   const pendingQtyUpdatesRef = useRef<Map<string, number>>(new Map());
   const debounceTimerRef = useRef<number | null>(null);
   const cartMutationQueueRef = useRef<Promise<ShopifyCartData | null>>(Promise.resolve(shopifyCart));
+  const isCartSyncBusyRef = useRef<boolean>(false);
   const hasProductsRef = useRef<boolean>(Boolean(initialCache?.products?.length));
 
   const [wishlistIds, setWishlistIds] = useState<string[]>(() => {
@@ -278,7 +283,18 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
 
   const enqueueCartTask = useCallback(
     (task: () => Promise<ShopifyCartData | null>): Promise<ShopifyCartData | null> => {
-      const next = cartMutationQueueRef.current.then(task, task);
+      isCartSyncBusyRef.current = true;
+      let next!: Promise<ShopifyCartData | null>;
+      const runTask = async () => {
+        try {
+          return await task();
+        } finally {
+          if (cartMutationQueueRef.current === next) {
+            isCartSyncBusyRef.current = false;
+          }
+        }
+      };
+      next = cartMutationQueueRef.current.then(runTask, runTask);
       cartMutationQueueRef.current = next;
       return next;
     },
@@ -585,6 +601,7 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     });
 
     showToast(`Added "${product.name}" to your bag`);
+    warmOrigin(CHECKOUT_ORIGIN);
     if (openDrawer) {
       setIsCartOpen(true);
     }
@@ -722,6 +739,20 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     return latest?.checkoutUrl ?? confirmedCartRef.current?.checkoutUrl ?? null;
   }, [flushPendingCartSync]);
 
+  const getFastCheckoutUrl = useCallback((): string | null => {
+    if (isCartSyncBusyRef.current || pendingQtyUpdatesRef.current.size > 0) {
+      return null;
+    }
+    return confirmedCartRef.current?.checkoutUrl ?? null;
+  }, []);
+
+  const prepareCheckout = useCallback(() => {
+    warmOrigin(confirmedCartRef.current?.checkoutUrl || CHECKOUT_ORIGIN);
+    if (pendingQtyUpdatesRef.current.size > 0 && cartIdRef.current) {
+      void flushPendingCartSync();
+    }
+  }, [flushPendingCartSync]);
+
   const clearCart = () => {
     if (debounceTimerRef.current !== null) {
       window.clearTimeout(debounceTimerRef.current);
@@ -794,6 +825,8 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         updateQuantity,
         removeFromCart,
         flushPendingCartAndGetCheckoutUrl,
+        getFastCheckoutUrl,
+        prepareCheckout,
         clearCart,
         toggleWishlist,
         isWishlisted,
